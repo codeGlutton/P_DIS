@@ -1,5 +1,6 @@
 #include "Combat/Pawn/BBMPlayerMerchantBase.h"
 #include "Combat/Pawn/BBMPlayerCharacterDefinition.h"
+#include "Global/BBMGlobalSettings.h"
 #include "Inventory/BBMInventoryComponent.h"
 #include "Inventory/BBMInventoryDefinition.h"
 #include "Inventory/BBMInventory.h"
@@ -41,8 +42,10 @@ const FBBMBeatSequence& ABBMPlayerMerchantBase::GetCurrentBeatSequence() const
 
 FBBMBeatSequence ABBMPlayerMerchantBase::GenerateBeatSequenceFromInventory()
 {
+	const int32 MaxBeatsPerTurn = UBBMGlobalSettings::GetMaxBeatsPerTurn();
+
 	CachedBeatSequence = FBBMBeatSequence();
-	CachedBeatSequence.Beats.SetNum(8); // 8비트 슬롯 기본 확보
+	CachedBeatSequence.Beats.SetNum(MaxBeatsPerTurn); // 턴 최대 비트 슬롯 기본 확보
 
 	UBBMInventory* TargetInventory = GetInventory();
 	if (TargetInventory == nullptr)
@@ -55,11 +58,12 @@ FBBMBeatSequence ABBMPlayerMerchantBase::GenerateBeatSequenceFromInventory()
 
 	int32 CurrentBeat = 0;
 
-	// 이번 턴 8비트 타임라인에 등록 확정된 아이템 스택 목록 (장비 이관 및 소모품 소멸 처리용)
+	// 이번 턴 타임라인에 등록 확정된 아이템 스택 목록 (무기 이관, 장비 이관 및 소모품 1스택 차감 처리용)
+	TArray<UDISItemStack*> StacksToArchiveUsedWeapons;
 	TArray<UDISItemStack*> StacksToArchiveEquipment;
 	TArray<UDISItemStack*> StacksToConsume;
 
-	// 2. 순차적으로 아이템 비트를 누적하여 8비트 타임라인 구성 (GDD 4.1)
+	// 2. 순차적으로 아이템 비트를 누적하여 최대 비트 타임라인 구성
 	for (UDISItemStack* ItemStack : OrderedStacks)
 	{
 		if (ItemStack == nullptr || ItemStack->IsEmpty() == true)
@@ -77,8 +81,8 @@ FBBMBeatSequence ABBMPlayerMerchantBase::GenerateBeatSequenceFromInventory()
 		const int32 StartBeat = CurrentBeat;
 		const int32 EndBeat = StartBeat + ItemBeatCost;
 
-		// 8비트 초과 시 타임라인 등록 중단 (GDD 4.1: 비트 초과 Overflow로 이번 턴 미실행 및 배낭 유지)
-		if (EndBeat > 8)
+		// 최대 비트 초과 시 타임라인 등록 중단 (Overflow로 이번 턴 미실행 및 배낭 유지)
+		if (EndBeat > MaxBeatsPerTurn)
 		{
 			break;
 		}
@@ -117,7 +121,7 @@ FBBMBeatSequence ABBMPlayerMerchantBase::GenerateBeatSequenceFromInventory()
 				FBBMBeatEffectRange ShiftedRange = Range;
 				ShiftedRange.StartBeat += StartBeat;
 				ShiftedRange.EndBeat += StartBeat;
-				ShiftedRange.EndBeat = FMath::Min(ShiftedRange.EndBeat, 8);
+				ShiftedRange.EndBeat = FMath::Min(ShiftedRange.EndBeat, MaxBeatsPerTurn);
 
 				if (ShiftedRange.IsValid() == true)
 				{
@@ -130,7 +134,7 @@ FBBMBeatSequence ABBMPlayerMerchantBase::GenerateBeatSequenceFromInventory()
 				FBBMBeatAnimLayerRange ShiftedRange = LayerRange;
 				ShiftedRange.StartBeat += StartBeat;
 				ShiftedRange.EndBeat += StartBeat;
-				ShiftedRange.EndBeat = FMath::Min(ShiftedRange.EndBeat, 8);
+				ShiftedRange.EndBeat = FMath::Min(ShiftedRange.EndBeat, MaxBeatsPerTurn);
 
 				if (ShiftedRange.IsValid() == true)
 				{
@@ -139,17 +143,21 @@ FBBMBeatSequence ABBMPlayerMerchantBase::GenerateBeatSequenceFromInventory()
 			}
 		}
 
-		// 등록 확정된 아이템의 유형별 사후 분류 (장비 -> 보관소 이관, 소모품 -> 소멸)
+		// 등록 확정된 아이템의 유형별 사후 분류 (무기 -> UsedItemStorage 이관, 장비 -> UsedEquipmentStorage 이관, 소모품 -> 1스택 차감)
 		if (const UDISItemEntry* TopEntry = ItemStack->GetTopEntry())
 		{
 			if (const UDISItemDefinition* ItemDef = TopEntry->GetItemDefinition())
 			{
 				const FGameplayTag& TypeTag = ItemDef->ItemTypeTag;
-				if (TypeTag.MatchesTag(BBMItemTypeTags::Item_Equipment))
+				if (TypeTag.MatchesTag(BBMItemTypeTags::Item_Weapon) == true)
+				{
+					StacksToArchiveUsedWeapons.Add(ItemStack);
+				}
+				else if (TypeTag.MatchesTag(BBMItemTypeTags::Item_Equipment) == true)
 				{
 					StacksToArchiveEquipment.Add(ItemStack);
 				}
-				else if (TypeTag.MatchesTag(BBMItemTypeTags::Item_Consumable))
+				else if (TypeTag.MatchesTag(BBMItemTypeTags::Item_Consumable) == true)
 				{
 					StacksToConsume.Add(ItemStack);
 				}
@@ -159,9 +167,14 @@ FBBMBeatSequence ABBMPlayerMerchantBase::GenerateBeatSequenceFromInventory()
 		CurrentBeat = EndBeat;
 	}
 
-	// 3. 등록 확정된 장비 이관 및 소모품 영구 제거 처리
+	// 3. 등록 확정된 무기 이관(UsedItemStorage), 장비 이관(UsedEquipmentStorage) 및 소모품 1스택 차감 처리
 	if (InventoryComponent != nullptr)
 	{
+		for (UDISItemStack* WeaponStack : StacksToArchiveUsedWeapons)
+		{
+			InventoryComponent->ArchiveUsedItem(WeaponStack);
+		}
+
 		for (UDISItemStack* EquipStack : StacksToArchiveEquipment)
 		{
 			InventoryComponent->ArchiveEquipment(EquipStack);
@@ -170,10 +183,54 @@ FBBMBeatSequence ABBMPlayerMerchantBase::GenerateBeatSequenceFromInventory()
 
 	for (UDISItemStack* ConsumableStack : StacksToConsume)
 	{
-		TargetInventory->ClearItemStack(ConsumableStack);
+		if (ConsumableStack == nullptr)
+		{
+			continue;
+		}
+
+		ConsumableStack->PopEntry();
+		if (ConsumableStack->IsEmpty() == true)
+		{
+			TargetInventory->ClearItemStack(ConsumableStack);
+		}
 	}
 
 	return CachedBeatSequence;
+}
+
+void ABBMPlayerMerchantBase::ClearBeatSequence()
+{
+	const int32 MaxBeatsPerTurn = UBBMGlobalSettings::GetMaxBeatsPerTurn();
+	CachedBeatSequence = FBBMBeatSequence();
+	CachedBeatSequence.Beats.SetNum(MaxBeatsPerTurn);
+}
+
+bool ABBMPlayerMerchantBase::HasUsableCombatItemsInInventory() const
+{
+	UBBMInventory* TargetInventory = GetInventory();
+	if (TargetInventory == nullptr)
+	{
+		return false;
+	}
+
+	const int32 MaxBeatsPerTurn = UBBMGlobalSettings::GetMaxBeatsPerTurn();
+	const TArray<UDISItemStack*> OrderedStacks = TargetInventory->GetItemStacksInExtractionOrder();
+
+	for (const UDISItemStack* ItemStack : OrderedStacks)
+	{
+		if (ItemStack == nullptr || ItemStack->IsEmpty() == true)
+		{
+			continue;
+		}
+
+		const int32 ItemBeatCost = ItemStack->GetOccupiedPoints().Num();
+		if (ItemBeatCost > 0 && ItemBeatCost <= MaxBeatsPerTurn)
+		{
+			return true;
+		}
+	}
+
+	return false;
 }
 
 UBBMInventoryComponent* ABBMPlayerMerchantBase::GetInventoryComponent() const

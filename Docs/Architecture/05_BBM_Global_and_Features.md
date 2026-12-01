@@ -5,6 +5,7 @@
 ## 1. BBM 전역 설정 및 GameFeature (`Source/BBM/{Global,GameFeatures}/`)
 - **모듈 진입점**: `BBM.Build.cs`, `BBM.h/.cpp`
 - **전역 설정 (`UBBMGlobalSettings`, `BBMGlobalTypes`)**:
+  - 전투 비트·전장 타일 설정(`MaxBeatsPerTurn=4`, `BeatDurationSeconds=2.0f`, `ArenaTilesPerBeatMultiplier=2`, `CenterReservedTileCount=2` 및 `GetArenaLayoutCounts`/`GetCumulativeLitTileRangeForBeat`/`GetVisualWindowDurationSeconds` 정적 헬퍼)
   - 오디오 믹스/사운드 클래스, 팀 관계 태도 솔버, 크레딧 카테고리 목록
   - 입력 매핑(`DefaultInputMappingContext`, `ModifierInputMappingContext`, `Shift`/`Ctrl`/`Alt` Chord Action)
   - 선택 옵션 테이블(`LanguageOptions`, `WindowModeOptions`, `ScreenResolutionOptions` 및 공용 타입 `FBBMStringSelectionData`, `FBBMWindowModeSelectionData`, `FBBMIntPointSelectionData`)

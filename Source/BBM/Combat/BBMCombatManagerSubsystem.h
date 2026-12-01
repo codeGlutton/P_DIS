@@ -9,6 +9,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "Engine/TimerHandle.h"
 #include "Combat/BBMCombatTypes.h"
 #include "GameplayTagContainer.h"
 #include "ActiveGameplayEffectHandle.h"
@@ -53,6 +54,17 @@ DECLARE_MULTICAST_DELEGATE_OneParam(
 	FBBMOnTurnSimulationFinishedNativeSignature,
 	const FBBMTurnVisualResult& /* TurnResult */
 );
+
+/* 타이머 기반 비주얼 연출 윈도우 스텝 통지 델리게이트 (BeatIndex == INDEX_NONE 시 턴 종료 상태이상/정리 단계) */
+DECLARE_MULTICAST_DELEGATE_ThreeParams(
+	FBBMOnVisualWindowStepNativeSignature,
+	int32 /* BeatIndex */,
+	EBBMVisualWindow /* VisualWindow */,
+	const FBBMVisualWindowResult& /* WindowResult */
+);
+
+/* 타이머 기반 턴 비주얼 연출 완료 델리게이트 */
+DECLARE_MULTICAST_DELEGATE(FBBMOnTurnVisualPlaybackFinishedNativeSignature);
 
 /**
  * BBM 인카운터 액터 라이프사이클 및 1D 타일 라인 전투 관리 월드 서브시스템
@@ -309,14 +321,56 @@ public:
 	UFUNCTION(Category = "BBM|CombatManager|ItemEffect", BlueprintCallable)
 	static void RemoveItemGrantedEffects(ABBMCombatantBase* TargetCombatant, const TArray<FActiveGameplayEffectHandle>& InHandles);
 
-	/* 7. 기획 표준 턴(8비트) 시뮬레이션 및 교전 파이프라인 */
+	/* 7. 기획 표준 턴 시뮬레이션, 리롤(1턴 휴식) 및 교전 파이프라인 */
 public:
 	/**
-	 * 1턴(8비트) 동안의 전체 전투 교전을 시뮬레이션하고, UI 연출용 계층형 결과 패킷 반환
-	 * @param OutTurnResult 8비트 및 턴 종료 시점의 비주얼 윈도우별 스냅샷/로그 계층형 결과
+	 * 전투 시작 시점의 플레이어 배낭 아이템 초기 위치 스냅샷을 수동 갱신함
+	 */
+	UFUNCTION(Category = "BBM|CombatManager|Simulation", BlueprintCallable)
+	void CapturePlayerInitialItemPositions();
+
+	/**
+	 * 현재 배낭 인벤토리 상태로 일반 턴을 실행할 수 있는지(최대 비트 내 사용 가능 아이템 존재 여부) 반환
+	 */
+	UFUNCTION(Category = "BBM|CombatManager|Simulation", BlueprintCallable, BlueprintPure)
+	bool CanPlayerExecuteNormalTurn() const;
+
+	/**
+	 * 1턴(최대 MaxBeatsPerTurn비트) 동안의 전체 전투 교전을 시뮬레이션하고, UI 연출용 계층형 결과 패킷 반환
+	 * @param OutTurnResult 각 비트 및 턴 종료 시점의 비주얼 윈도우별 스냅샷/로그 계층형 결과
 	 * @return 턴 시뮬레이션 정상 완료 여부
 	 */
 	bool SimulateTurn(FBBMTurnVisualResult& OutTurnResult);
+
+	/**
+	 * 리롤(1턴 휴식) 턴을 시뮬레이션하고, 턴 종료 후 UsedItemStorage 내 사용 무기와 배낭 아이템을 전투 초기 위치로 복원함
+	 * @param OutTurnResult 플레이어가 빈 시퀀스로 휴식하고 적군만 행동한 계층형 연출 결과 패킷
+	 * @param OutFailedToRestoreWeapons 예외적으로 복원에 실패한 무기/아이템 스택 목록
+	 * @return 리롤 턴 시뮬레이션 정상 완료 여부
+	 */
+	UFUNCTION(Category = "BBM|CombatManager|Simulation", BlueprintCallable)
+	bool ExecuteRerollTurn(FBBMTurnVisualResult& OutTurnResult, TArray<UDISItemStack*>& OutFailedToRestoreWeapons);
+
+	/* 7-1. 타이머 기반 비트·4윈도우 비주얼 연출 재생기 */
+public:
+	/**
+	 * 시뮬레이션 결과(FBBMTurnVisualResult)를 GetVisualWindowDurationSeconds() 간격 타이머로 재생하며 3D 바닥 타일 누적 점등을 구동함
+	 * @param InTurnResult 재생할 턴 시뮬레이션 결과 패킷
+	 * @return 타이머 연출 시작 성공 여부
+	 */
+	UFUNCTION(Category = "BBM|CombatManager|Playback", BlueprintCallable)
+	bool StartTurnVisualPlayback(const FBBMTurnVisualResult& InTurnResult);
+
+	/**
+	 * 진행 중인 턴 비주얼 연출 타이머를 중단하고 필요 시 3D 타일 점등을 일괄 소등함
+	 * @param bClearLitTiles true 시 ActiveTileMapActor의 바닥 타일 점등을 즉시 초기화함
+	 */
+	UFUNCTION(Category = "BBM|CombatManager|Playback", BlueprintCallable)
+	void StopTurnVisualPlayback(bool bClearLitTiles = true);
+
+	/* 현재 타이머 기반 턴 비주얼 연출이 재생 중인지 여부 반환 */
+	UFUNCTION(Category = "BBM|CombatManager|Playback", BlueprintCallable, BlueprintPure)
+	bool IsVisualPlaybackActive() const { return bIsVisualPlaybackActive; }
 
 	/**
 	 * 전투원 사망 시 공통 정리 처리
@@ -383,8 +437,26 @@ public:
 	/* 턴 시뮬레이션 완료 디스패처 (C++ 네이티브 바인딩용, 1턴 전체 계층형 연출 결과 통지) */
 	FBBMOnTurnSimulationFinishedNativeSignature OnTurnSimulationFinishedNative;
 
+	/* 타이머 기반 연출 윈도우 스텝 디스패처 (C++ 네이티브 바인딩용) */
+	FBBMOnVisualWindowStepNativeSignature OnVisualWindowStepNative;
+
+	/* 타이머 기반 턴 비주얼 연출 완료 디스패처 (C++ 네이티브 바인딩용) */
+	FBBMOnTurnVisualPlaybackFinishedNativeSignature OnTurnVisualPlaybackFinishedNative;
+
 	/* 헬퍼 및 내부 관리 */
 protected:
+	/* 일반 턴과 리롤 턴이 공유하는 단일 턴 시뮬레이션 실행 파이프라인 */
+	bool ExecuteTurnSimulation(FBBMTurnVisualResult& OutTurnResult, bool bInIsRerollTurn, TArray<UDISItemStack*>* OutFailedToRestoreWeapons = nullptr);
+
+	/* 현재 활성 플레이어 상인 인스턴스 탐색 (ActivePlayerMerchant 우선, 없으면 AllyLane 탐색) */
+	ABBMPlayerMerchantBase* FindActivePlayerMerchant() const;
+
+	/* UsedItemStorage 무기 및 현재 배낭 아이템을 전투 시작 시 기록된 초기 위치로 일괄 복원 */
+	int32 RestorePlayerWeaponsAndInventoryToInitialPositions(TArray<UDISItemStack*>* OutFailedToRestoreWeapons = nullptr);
+
+	/* 타이머 틱마다 1개 비주얼 윈도우를 순차 진행시키고 3D 바닥 타일 누적 점등을 동기화함 */
+	void AdvanceVisualPlaybackStep();
+
 	/* 비트 시작 시 Effect Range 적용 및 Anim Layer 전환 태그 수집 */
 	void ProcessBeatStart(int32 BeatIndex, TMap<TWeakObjectPtr<ABBMCombatantBase>, FGameplayTag>& OutStartAnimLayers);
 
@@ -427,6 +499,22 @@ protected:
 	TArray<TWeakObjectPtr<AActor>> SpawnedEncounterActors;
 
 	/* 전투 승리 시 전달할 보상 아이템 PrimaryAssetId 목록 */
-	UPROPERTY(VisibleAnywhere, BlueprintReadWrite, Category = "BBM|CombatManager|Reward")
+	UPROPERTY(Category = "BBM|CombatManager|Reward", VisibleAnywhere, BlueprintReadWrite)
 	TArray<FPrimaryAssetId> PendingRewardItemIds;
+
+	/* 타이머 기반 비주얼 연출 재생용 캐시 패킷 및 상태 */
+	UPROPERTY(Transient)
+	FBBMTurnVisualResult CachedPlaybackTurnResult;
+
+	/* 비주얼 연출 순차 재생 타이머 핸들 */
+	FTimerHandle VisualPlaybackTimerHandle;
+
+	/* 현재 비주얼 연출 타이머 활성 상태 */
+	bool bIsVisualPlaybackActive = false;
+
+	/* 현재 재생 중인 비트 결과 인덱스 (BeatResults.Num() 이상은 턴 종료 단계) */
+	int32 CurrentPlaybackBeatIndex = 0;
+
+	/* 현재 재생 중인 비트 내 윈도우 결과 인덱스 */
+	int32 CurrentPlaybackWindowIndex = 0;
 };

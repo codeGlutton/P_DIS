@@ -1,4 +1,5 @@
 #include "Combat/Pawn/BBMAICombatantDefinition.h"
+#include "Global/BBMGlobalSettings.h"
 #include "Item/BBMItemDefinition.h"
 #include "Math/RandomStream.h"
 
@@ -202,9 +203,14 @@ EDataValidationResult UBBMAICombatantDefinition::IsDataValid(FDataValidationCont
 {
 	EDataValidationResult Result = Super::IsDataValid(Context);
 
+	const int32 MaxBeatsPerTurn = UBBMGlobalSettings::GetMaxBeatsPerTurn();
+
 	if (PatternPool.IsEmpty() == true)
 	{
-		Context.AddWarning(LOCTEXT("NoPatternsWarning", "AI 전투원 패턴 풀이 비어있습니다. 최소 1개 이상의 8비트 패턴을 등록해야 합니다."));
+		Context.AddWarning(FText::Format(
+			LOCTEXT("NoPatternsWarning", "AI 전투원 패턴 풀이 비어있습니다. 최소 1개 이상의 {0}비트 패턴을 등록해야 합니다."),
+			FText::AsNumber(MaxBeatsPerTurn)
+		));
 		Result = EDataValidationResult::Invalid;
 	}
 
@@ -212,30 +218,32 @@ EDataValidationResult UBBMAICombatantDefinition::IsDataValid(FDataValidationCont
 	{
 		const FBBMAIBeatSequence& Pattern = PatternPool[Index];
 
-		// 8비트 규격 검증 (GDD 3.3 규격)
-		if (Pattern.Sequence.Beats.Num() != 8)
+		// 턴 최대 비트 규격 검증
+		if (Pattern.Sequence.Beats.Num() != MaxBeatsPerTurn)
 		{
 			Context.AddError(FText::Format(
-				LOCTEXT("InvalidBeatsNumError", "패턴 [{0}] (인덱스 {1})의 비트 수가 8개가 아닙니다 (현재: {2}개)."),
+				LOCTEXT("InvalidBeatsNumError", "패턴 [{0}] (인덱스 {1})의 비트 수가 설정 규격({2}비트)과 일치하지 않습니다 (현재: {3}개)."),
 				FText::FromName(Pattern.PatternName),
 				FText::AsNumber(Index),
+				FText::AsNumber(MaxBeatsPerTurn),
 				FText::AsNumber(Pattern.Sequence.Beats.Num())
 			));
 			Result = EDataValidationResult::Invalid;
 		}
 
-		// EffectRanges 유효 범위 검증 (0 <= Start < End <= 8)
+		// EffectRanges 유효 범위 검증 (0 <= Start < End <= MaxBeatsPerTurn)
 		for (int32 RangeIndex = 0; RangeIndex < Pattern.Sequence.EffectRanges.Num(); ++RangeIndex)
 		{
 			const FBBMBeatEffectRange& Range = Pattern.Sequence.EffectRanges[RangeIndex];
 			if (Range.IsValid() == false)
 			{
 				Context.AddError(FText::Format(
-					LOCTEXT("InvalidEffectRangeError", "패턴 [{0}]의 EffectRange [{1}] 범위가 유효하지 않습니다 (Start: {2}, End: {3}). 0 <= Start < End <= 8 이어야 합니다."),
+					LOCTEXT("InvalidEffectRangeError", "패턴 [{0}]의 EffectRange [{1}] 범위가 유효하지 않습니다 (Start: {2}, End: {3}). 0 <= Start < End <= {4} 이어야 합니다."),
 					FText::FromName(Pattern.PatternName),
 					FText::AsNumber(RangeIndex),
 					FText::AsNumber(Range.StartBeat),
-					FText::AsNumber(Range.EndBeat)
+					FText::AsNumber(Range.EndBeat),
+					FText::AsNumber(MaxBeatsPerTurn)
 				));
 				Result = EDataValidationResult::Invalid;
 			}

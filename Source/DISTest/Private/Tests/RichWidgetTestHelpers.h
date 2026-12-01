@@ -38,6 +38,13 @@ public:
 		LastSelectedKeyChord = InSelectedKey;
 	}
 
+	UFUNCTION()
+	void HandleCheckStateChanged(bool bInIsChecked)
+	{
+		++CheckStateChangedCallCount;
+		bLastCheckedState = bInIsChecked;
+	}
+
 	/* 호출 추적 상태 */
 public:
 	int32 GenerateContentCallCount = 0;
@@ -45,4 +52,7 @@ public:
 
 	int32 KeySelectedCallCount = 0;
 	FInputChord LastSelectedKeyChord;
+
+	int32 CheckStateChangedCallCount = 0;
+	bool bLastCheckedState = false;
 };

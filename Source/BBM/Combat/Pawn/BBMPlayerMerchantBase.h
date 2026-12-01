@@ -34,20 +34,32 @@ public:
 public:
 	virtual void InitializeFromDefinition() override;
 
-	/* 이번 턴에 실행할 8비트 행동 시퀀스 갱신 (인벤토리 기반 합성 후 캐시 저장) */
+	/* 이번 턴에 실행할 최대 비트 행동 시퀀스 갱신 (인벤토리 기반 합성 후 캐시 저장) */
 	virtual void UpdateBeatSequence() override;
 
-	/* 이번 턴에 실행할 8비트 행동 시퀀스 반환 (캐시된 시퀀스 반환) */
+	/* 이번 턴에 실행할 최대 비트 행동 시퀀스 반환 (캐시된 시퀀스 반환) */
 	virtual const FBBMBeatSequence& GetCurrentBeatSequence() const override;
 
-	/* 8비트 행동 시퀀스 생성 및 캐시 갱신 */
+	/* 비트 행동 시퀀스 생성, 초기화 및 캐시 관리 */
 public:
 	/**
-	 * 소유한 배낭 인벤토리의 ExtractionOrder에 따라 정렬된 아이템들을 순차 누적하여 이번 턴 8비트 행동 시퀀스를 합성하고 캐시를 갱신
-	 * @return 누적 합성되어 캐시된 8비트 행동 시퀀스 (8비트 초과 분은 자동 오버플로우 제외)
+	 * 소유한 배낭 인벤토리의 ExtractionOrder에 따라 정렬된 아이템들을 순차 누적하여 이번 턴 행동 시퀀스를 합성하고 캐시를 갱신
+	 * @return 누적 합성되어 캐시된 행동 시퀀스 (최대 비트 초과 분은 자동 오버플로우 제외)
 	 */
 	UFUNCTION(Category = "BBM|Beat", BlueprintCallable)
 	FBBMBeatSequence GenerateBeatSequenceFromInventory();
+
+	/**
+	 * 리롤(1턴 휴식) 등을 위해 이번 턴 플레이어 행동 시퀀스를 빈 비트 시퀀스로 초기화함
+	 */
+	UFUNCTION(Category = "BBM|Beat", BlueprintCallable)
+	void ClearBeatSequence();
+
+	/**
+	 * 현재 배낭 인벤토리에 최대 비트 수 이내에서 실행 가능한 전투 아이템이 1개 이상 있는지 확인함
+	 */
+	UFUNCTION(Category = "BBM|Beat", BlueprintCallable, BlueprintPure)
+	bool HasUsableCombatItemsInInventory() const;
 
 	/* 인벤토리 및 플레이어 정의 접근자 */
 public:

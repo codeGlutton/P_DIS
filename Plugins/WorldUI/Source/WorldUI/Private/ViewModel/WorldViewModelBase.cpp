@@ -126,40 +126,40 @@ void UWorldViewModelBase::EndViewModel()
 	}
 }
 
-void UWorldViewModelBase::OnOpen()
+void UWorldViewModelBase::OnStartOpening()
 {
 }
 
-void UWorldViewModelBase::OnClosed()
+void UWorldViewModelBase::OnStartClosing()
 {
 }
 
-void UWorldViewModelBase::OnFinishOpenAnim(bool /*bInterrupted*/)
+void UWorldViewModelBase::OnFinishOpening(bool /*bInterrupted*/)
 {
 }
 
-void UWorldViewModelBase::OnFinishCloseAnim(bool /*bInterrupted*/)
+void UWorldViewModelBase::OnFinishClosing(bool /*bInterrupted*/)
 {
 }
 
 void UWorldViewModelBase::HandleTransitionOpenStarted(bool /*bWithAnim*/)
 {
-	OnOpen();
+	OnStartOpening();
 }
 
 void UWorldViewModelBase::HandleTransitionCloseStarted(bool /*bWithAnim*/)
 {
-	OnClosed();
+	OnStartClosing();
 }
 
 void UWorldViewModelBase::HandleTransitionOpenFinished(bool bInterrupted)
 {
-	OnFinishOpenAnim(bInterrupted);
+	OnFinishOpening(bInterrupted);
 }
 
 void UWorldViewModelBase::HandleTransitionCloseFinished(bool bInterrupted)
 {
-	OnFinishCloseAnim(bInterrupted);
+	OnFinishClosing(bInterrupted);
 }
 
 void UWorldViewModelBase::HandleTransitionStateChanged(UObject* InObject, UE::FieldNotification::FFieldId InFieldId)

@@ -5,7 +5,7 @@
 ## 1. 에디터 커스터마이징 및 유틸리티
 - **DIS 에디터 (`Plugins/DIS/Source/DISEditor/`)**: 인벤토리 데이터 에셋 유효성 검사, 에셋 액션, 디테일 커스터마이제이션
 - **BBM 에디터 (`Source/BBMEditor/`)**:
-  - `Customizations/`: `FBBMTeamRelation` 누락 팀 자동 채우기, `FBBMBeatSequence` 4단 타임라인 시각화, `UBBMInventoryDefinition` 배낭 2D 프리뷰 커스터마이제이션
+  - `Customizations/`: `FBBMTeamRelation` 누락 팀 자동 채우기, `FBBMBeatSequence` `UBBMGlobalSettings` 동적 비트 기반 4단 타임라인 시각화, `UBBMInventoryDefinition` 배낭 2D 프리뷰 커스터마이제이션
   - `AssetActions/`: 일괄 리네임 액션 유틸리티(`UBBMAssetRenameActionUtility`)
 - **ExtensionWidget 에디터 (`Plugins/ExtensionWidget/Source/ExtensionWidgetEditor/`)**: `URichComboBoxKey` ViewModel Extension 토글 및 Content/Item 위젯·엔트리 ViewModel 드롭다운 선택(`FRichComboBoxKeyCustomizationExtender`)
 

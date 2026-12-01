@@ -253,17 +253,17 @@ public:
 		return (BeatIndex + 1) == EndBeat;
 	}
 
-	/* 유효한 비트 범위인지 검사 (0 <= StartBeat < EndBeat <= 8) */
+	/* 유효한 비트 범위인지 검사 (0 <= StartBeat < EndBeat <= MaxBeatsPerTurn) */
 	bool IsValid() const;
 
 	/* 프로퍼티 */
 public:
-	/* 효과 부여 시작 비트 인덱스 (0~7, 0은 1번째 비트 시작 시점) */
-	UPROPERTY(Category = "BBM|Beat", EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "0", ClampMax = "7"))
+	/* 효과 부여 시작 비트 인덱스 (0-based, 0은 1번째 비트 시작 시점) */
+	UPROPERTY(Category = "BBM|Beat", EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "0"))
 	int32 StartBeat;
 
-	/* 효과 회수 종료 비트 인덱스 (1~8, 1-based Exclusive, 8은 8번째 비트 종료 시점) */
-	UPROPERTY(Category = "BBM|Beat", EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "1", ClampMax = "8"))
+	/* 효과 회수 종료 비트 인덱스 (1-based Exclusive, MaxBeatsPerTurn은 마지막 비트 종료 시점) */
+	UPROPERTY(Category = "BBM|Beat", EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "1"))
 	int32 EndBeat;
 
 	/* 해당 비트 구간 동안 캐릭터에 부여될 GameplayEffect 및 SetByCaller 수치 설정 목록 */
@@ -305,17 +305,17 @@ public:
 		return (BeatIndex + 1) == EndBeat;
 	}
 
-	/* 유효한 비트 범위인지 검사 (0 <= StartBeat < EndBeat <= 8 && AnimLayerTag.IsValid()) */
+	/* 유효한 비트 범위인지 검사 (0 <= StartBeat < EndBeat <= MaxBeatsPerTurn && AnimLayerTag.IsValid()) */
 	bool IsValid() const;
 
 	/* 프로퍼티 */
 public:
-	/* 레이어 링크 시작 비트 인덱스 (0~7, 0은 1번째 비트 시작 시점) */
-	UPROPERTY(Category = "BBM|Animation", EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "0", ClampMax = "7"))
+	/* 레이어 링크 시작 비트 인덱스 (0-based, 0은 1번째 비트 시작 시점) */
+	UPROPERTY(Category = "BBM|Animation", EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "0"))
 	int32 StartBeat;
 
-	/* 레이어 언링크 종료 비트 인덱스 (1~8, 1-based Exclusive, 8은 8번째 비트 종료 시점) */
-	UPROPERTY(Category = "BBM|Animation", EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "1", ClampMax = "8"))
+	/* 레이어 언링크 종료 비트 인덱스 (1-based Exclusive, MaxBeatsPerTurn은 마지막 비트 종료 시점) */
+	UPROPERTY(Category = "BBM|Animation", EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "1"))
 	int32 EndBeat;
 
 	/* 해당 비트 구간 동안 캐릭터에 링크될 Anim Layer 식별 태그 (예: BBM.AnimLayer.Weapon.Sword) */
@@ -324,8 +324,8 @@ public:
 };
 
 /**
- * 1턴(최대 8비트) 동안 실행될 비트 시퀀스 및 비트 구간별 활성 효과 스케줄을 담는 공통 기반 구조체
- * 아이템 정의(1~8비트 가변), 플레이어 턴(배낭 인벤토리 배치 결과), AI(몬스터 행동 패턴의 실행 본체) 모두 동일한 데이터 규격으로 사용함
+ * 1턴(MaxBeatsPerTurn 이하) 동안 실행될 비트 시퀀스 및 비트 구간별 활성 효과 스케줄을 담는 공통 기반 구조체
+ * 아이템 정의(점유 타일 수에 따라 가변), 플레이어 턴(배낭 인벤토리 배치 결과), AI(몬스터 행동 패턴의 실행 본체) 모두 동일한 데이터 규격으로 사용함
  */
 USTRUCT(BlueprintType)
 struct BBM_API FBBMBeatSequence
@@ -336,15 +336,15 @@ struct BBM_API FBBMBeatSequence
 public:
 	FBBMBeatSequence();
 
-	/* 비트 규격 및 유효성 검사 (Beats.Num() <= 8 && 모든 EffectRanges의 IsValid() == true) */
+	/* 비트 규격 및 유효성 검사 (Beats.Num() <= MaxBeatsPerTurn && 모든 EffectRanges/AnimLayerRanges의 IsValid() == true) */
 	bool IsValid() const;
 
-	/* 완전한 8비트 시퀀스 구성 여부 검증 (턴 실행/AI 패턴용) */
-	bool IsFullEightBeats() const;
+	/* 완전한 1턴 최대 비트(MaxBeatsPerTurn) 시퀀스 구성 여부 검증 (턴 실행/AI 패턴용) */
+	bool IsFullTurnBeats() const;
 
 	/* 프로퍼티 */
 public:
-	/* 비트 시퀀스 정의 목록 (최대 8개 비트, 아이템은 점유 타일 수에 따라 가변) */
+	/* 비트 시퀀스 정의 목록 (최대 MaxBeatsPerTurn개 비트, 아이템은 점유 타일 수에 따라 가변) */
 	UPROPERTY(Category = "BBM|Beat", EditAnywhere, BlueprintReadWrite)
 	TArray<FBBMBeatDefinition> Beats;
 

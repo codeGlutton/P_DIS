@@ -111,22 +111,22 @@ protected:
 	/**
 	 * Open/OpenWithAnim 호출 직후 즉시 호출되는 C++ 가상 함수 (OpenState == Starting 시점)
 	 */
-	virtual void OnOpen();
+	virtual void OnStartOpening();
 
 	/**
 	 * Close/CloseWithAnim 호출 직후 즉시 호출되는 C++ 가상 함수 (OpenState == Ending 시점)
 	 */
-	virtual void OnClosed();
+	virtual void OnStartClosing();
 
 	/**
 	 * 오픈 애니메이션 완료 시(애니메이션 미설정 시 즉시) 호출되는 C++ 가상 함수
 	 */
-	virtual void OnFinishOpenAnim(bool bInterrupted);
+	virtual void OnFinishOpening(bool bInterrupted);
 
 	/**
 	 * 클로즈 애니메이션 완료 시(애니메이션 미설정 시 즉시) 호출되는 C++ 가상 함수
 	 */
-	virtual void OnFinishCloseAnim(bool bInterrupted);
+	virtual void OnFinishClosing(bool bInterrupted);
 
 	/* 내부 전환 모듈 연동 핸들러 */
 private:

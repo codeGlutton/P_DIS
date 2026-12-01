@@ -1,11 +1,11 @@
-﻿# BBMGameFeatureCore English translation.
+# BBMGameFeatureCore English translation.
 # Fill out your copyright notice in the Description page of Project Settings.
 # 
 msgid ""
 msgstr ""
 "Project-Id-Version: BBMGameFeatureCore\n"
-"POT-Creation-Date: 2026-11-11 13:22\n"
-"PO-Revision-Date: 2026-11-11 13:22\n"
+"POT-Creation-Date: 2026-11-30 15:22\n"
+"PO-Revision-Date: 2026-11-30 15:22\n"
 "Language-Team: \n"
 "Language: en\n"
 "MIME-Version: 1.0\n"
@@ -18,355 +18,1013 @@ msgstr ""
 #: /BBMGameFeatureCore/Combat/Monster/DA_Monster_CaveBat.DA_Monster_CaveBat.DisplayName
 msgctxt ",791CAD7842CEB9EF83DB149C1A99708E"
 msgid "동굴 박쥐"
-msgstr ""
+msgstr "Cave Bat"
 
 #. Key:	885DC0944ADC7B6BE741509C992AF61D
 #. SourceLocation:	/BBMGameFeatureCore/Combat/Monster/DA_Monster_ForestBoss.DA_Monster_ForestBoss.DisplayName
 #: /BBMGameFeatureCore/Combat/Monster/DA_Monster_ForestBoss.DA_Monster_ForestBoss.DisplayName
 msgctxt ",885DC0944ADC7B6BE741509C992AF61D"
 msgid "숲의 군주 (보스)"
-msgstr ""
+msgstr "Forest Lord (Boss)"
 
 #. Key:	1F5029F34121C8DDD7F688A878AACC31
 #. SourceLocation:	/BBMGameFeatureCore/Combat/Monster/DA_Monster_ForestSlime.DA_Monster_ForestSlime.DisplayName
 #: /BBMGameFeatureCore/Combat/Monster/DA_Monster_ForestSlime.DA_Monster_ForestSlime.DisplayName
 msgctxt ",1F5029F34121C8DDD7F688A878AACC31"
 msgid "숲 슬라임"
-msgstr ""
+msgstr "Forest Slime"
 
 #. Key:	8A7A11E440CDD30D3F5D49AF45764062
 #. SourceLocation:	/BBMGameFeatureCore/Combat/Monster/DA_Monster_ForestWolf.DA_Monster_ForestWolf.DisplayName
 #: /BBMGameFeatureCore/Combat/Monster/DA_Monster_ForestWolf.DA_Monster_ForestWolf.DisplayName
 msgctxt ",8A7A11E440CDD30D3F5D49AF45764062"
 msgid "숲 늑대"
-msgstr ""
+msgstr "Forest Wolf"
 
 #. Key:	4EA6F8064734DC0B834A8CB16FA02529
 #. SourceLocation:	/BBMGameFeatureCore/Combat/Player/DA_Player_DefaultMerchant.DA_Player_DefaultMerchant.DisplayName
 #: /BBMGameFeatureCore/Combat/Player/DA_Player_DefaultMerchant.DA_Player_DefaultMerchant.DisplayName
 msgctxt ",4EA6F8064734DC0B834A8CB16FA02529"
 msgid "비트 배낭 상인"
-msgstr ""
+msgstr "Beat Backpack Merchant"
 
 #. Key:	ItemType_Consumable
 #. SourceLocation:	/BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 #: /BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 msgctxt "ST_BBMGameFeatureCore_Global,ItemType_Consumable"
 msgid "소모품"
-msgstr ""
+msgstr "Consumable"
 
 #. Key:	ItemType_Consumable_Potion
 #. SourceLocation:	/BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 #: /BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 msgctxt "ST_BBMGameFeatureCore_Global,ItemType_Consumable_Potion"
 msgid "물약"
-msgstr ""
+msgstr "Potion"
 
 #. Key:	ItemType_Consumable_Scroll
 #. SourceLocation:	/BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 #: /BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 msgctxt "ST_BBMGameFeatureCore_Global,ItemType_Consumable_Scroll"
 msgid "일회성 주문서"
-msgstr ""
+msgstr "Single-Use Scroll"
 
 #. Key:	ItemType_Consumable_Throwable
 #. SourceLocation:	/BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 #: /BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 msgctxt "ST_BBMGameFeatureCore_Global,ItemType_Consumable_Throwable"
 msgid "투척물"
-msgstr ""
+msgstr "Throwable"
 
 #. Key:	ItemType_Equipment
 #. SourceLocation:	/BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 #: /BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 msgctxt "ST_BBMGameFeatureCore_Global,ItemType_Equipment"
 msgid "장비"
-msgstr ""
+msgstr "Equipment"
 
 #. Key:	ItemType_Equipment_Clothes
 #. SourceLocation:	/BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 #: /BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 msgctxt "ST_BBMGameFeatureCore_Global,ItemType_Equipment_Clothes"
 msgid "옷"
-msgstr ""
+msgstr "Clothes"
 
 #. Key:	ItemType_Equipment_Gloves
 #. SourceLocation:	/BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 #: /BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 msgctxt "ST_BBMGameFeatureCore_Global,ItemType_Equipment_Gloves"
 msgid "장갑"
-msgstr ""
+msgstr "Gloves"
 
 #. Key:	ItemType_Equipment_Pants
 #. SourceLocation:	/BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 #: /BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 msgctxt "ST_BBMGameFeatureCore_Global,ItemType_Equipment_Pants"
 msgid "바지"
-msgstr ""
+msgstr "Pants"
 
 #. Key:	ItemType_Equipment_Shoes
 #. SourceLocation:	/BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 #: /BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 msgctxt "ST_BBMGameFeatureCore_Global,ItemType_Equipment_Shoes"
 msgid "신발"
-msgstr ""
+msgstr "Shoes"
 
 #. Key:	ItemType_Weapon
 #. SourceLocation:	/BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 #: /BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 msgctxt "ST_BBMGameFeatureCore_Global,ItemType_Weapon"
 msgid "무기"
-msgstr ""
+msgstr "Weapon"
 
 #. Key:	ItemType_Weapon_Bow
 #. SourceLocation:	/BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 #: /BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 msgctxt "ST_BBMGameFeatureCore_Global,ItemType_Weapon_Bow"
 msgid "활"
-msgstr ""
+msgstr "Bow"
 
 #. Key:	ItemType_Weapon_Dagger
 #. SourceLocation:	/BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 #: /BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 msgctxt "ST_BBMGameFeatureCore_Global,ItemType_Weapon_Dagger"
 msgid "단검"
-msgstr ""
+msgstr "Dagger"
 
 #. Key:	ItemType_Weapon_OneHandSword
 #. SourceLocation:	/BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 #: /BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 msgctxt "ST_BBMGameFeatureCore_Global,ItemType_Weapon_OneHandSword"
 msgid "한손검"
-msgstr ""
+msgstr "One-Handed Sword"
 
 #. Key:	ItemType_Weapon_Shield
 #. SourceLocation:	/BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 #: /BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 msgctxt "ST_BBMGameFeatureCore_Global,ItemType_Weapon_Shield"
 msgid "방패"
-msgstr ""
+msgstr "Shield"
 
 #. Key:	ItemType_Weapon_Spear
 #. SourceLocation:	/BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 #: /BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 msgctxt "ST_BBMGameFeatureCore_Global,ItemType_Weapon_Spear"
 msgid "창"
-msgstr ""
+msgstr "Spear"
 
 #. Key:	ItemType_Weapon_Staff
 #. SourceLocation:	/BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 #: /BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 msgctxt "ST_BBMGameFeatureCore_Global,ItemType_Weapon_Staff"
 msgid "지팡이"
-msgstr ""
+msgstr "Staff"
 
 #. Key:	Rarity_Common
 #. SourceLocation:	/BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 #: /BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 msgctxt "ST_BBMGameFeatureCore_Global,Rarity_Common"
 msgid "일반"
-msgstr ""
+msgstr "Common"
 
 #. Key:	Rarity_Epic
 #. SourceLocation:	/BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 #: /BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 msgctxt "ST_BBMGameFeatureCore_Global,Rarity_Epic"
 msgid "영웅"
-msgstr ""
+msgstr "Epic"
 
 #. Key:	Rarity_Legendary
 #. SourceLocation:	/BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 #: /BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 msgctxt "ST_BBMGameFeatureCore_Global,Rarity_Legendary"
 msgid "전설"
-msgstr ""
+msgstr "Legendary"
 
 #. Key:	Rarity_Rare
 #. SourceLocation:	/BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 #: /BBMGameFeatureCore/Globals/ST_BBMGameFeatureCore_Global.ST_BBMGameFeatureCore_Global
 msgctxt "ST_BBMGameFeatureCore_Global,Rarity_Rare"
 msgid "희귀"
-msgstr ""
+msgstr "Rare"
+
+#. Key:	Input_Action_Cancel
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Action_Cancel"
+msgid "동작 취소"
+msgstr "Cancel Action"
+
+#. Key:	Input_Action_DropItem
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Action_DropItem"
+msgid "아이템 내려놓기"
+msgstr "Drop Item"
+
+#. Key:	Input_Action_ModifierAltLeft
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Action_ModifierAltLeft"
+msgid "왼쪽 Alt"
+msgstr "Left Alt"
+
+#. Key:	Input_Action_ModifierAltRight
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Action_ModifierAltRight"
+msgid "오른쪽 Alt"
+msgstr "Right Alt"
+
+#. Key:	Input_Action_ModifierCtrlLeft
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Action_ModifierCtrlLeft"
+msgid "왼쪽 Ctrl"
+msgstr "Left Ctrl"
+
+#. Key:	Input_Action_ModifierCtrlRight
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Action_ModifierCtrlRight"
+msgid "오른쪽 Ctrl"
+msgstr "Right Ctrl"
+
+#. Key:	Input_Action_ModifierShiftLeft
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Action_ModifierShiftLeft"
+msgid "왼쪽 Shift"
+msgstr "Left Shift"
+
+#. Key:	Input_Action_ModifierShiftRight
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Action_ModifierShiftRight"
+msgid "오른쪽 Shift"
+msgstr "Right Shift"
+
+#. Key:	Input_Action_PauseGame
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Action_PauseGame"
+msgid "게임 일시정지"
+msgstr "Pause Game"
+
+#. Key:	Input_Action_RotateItemCCW
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Action_RotateItemCCW"
+msgid "반시계 방향 회전"
+msgstr "Rotate Counter-Clockwise"
+
+#. Key:	Input_Action_RotateItemCW
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Action_RotateItemCW"
+msgid "시계 방향 회전"
+msgstr "Rotate Clockwise"
+
+#. Key:	Input_Category_Gameplay
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Category_Gameplay"
+msgid "게임 조작"
+msgstr "Gameplay"
+
+#. Key:	Input_Category_Modifier
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Category_Modifier"
+msgid "보조키"
+msgstr "Modifiers"
+
+#. Key:	Input_Category_System
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Category_System"
+msgid "시스템"
+msgstr "System"
+
+#. Key:	Input_Desc_Cancel
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Desc_Cancel"
+msgid "현재 진행 중인 조작을 취소합니다."
+msgstr "Cancels the currently active action."
+
+#. Key:	Input_Desc_DropItem
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Desc_DropItem"
+msgid "들고 있는 아이템을 인벤토리 슬롯에 배치하거나 땅에 내려놓습니다."
+msgstr "Places the held item into an inventory slot or drops it on the ground."
+
+#. Key:	Input_Desc_ModifierAlt
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Desc_ModifierAlt"
+msgid "Alt 조합 입력 판정용 보조키입니다."
+msgstr "Modifier key used for Alt chord input combinations."
+
+#. Key:	Input_Desc_ModifierCtrl
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Desc_ModifierCtrl"
+msgid "Ctrl 조합 입력 판정용 보조키입니다."
+msgstr "Modifier key used for Ctrl chord input combinations."
+
+#. Key:	Input_Desc_ModifierShift
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Desc_ModifierShift"
+msgid "Shift 조합 입력 판정용 보조키입니다."
+msgstr "Modifier key used for Shift chord input combinations."
+
+#. Key:	Input_Desc_PauseGame
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Desc_PauseGame"
+msgid "게임을 일시정지하거나 일시정지 메뉴를 토글합니다."
+msgstr "Pauses the game or toggles the pause menu."
+
+#. Key:	Input_Desc_RotateItemCCW
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Desc_RotateItemCCW"
+msgid "들고 있는 아이템을 반시계 방향으로 90도 회전합니다."
+msgstr "Rotates the held item 90 degrees counter-clockwise."
+
+#. Key:	Input_Desc_RotateItemCW
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_Desc_RotateItemCW"
+msgid "들고 있는 아이템을 시계 방향으로 90도 회전합니다."
+msgstr "Rotates the held item 90 degrees clockwise."
+
+#. Key:	Input_IMC_Default_Desc
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_IMC_Default_Desc"
+msgid "기본 게임플레이 및 시스템 키 매핑 컨텍스트입니다."
+msgstr "Default gameplay and system key mapping context."
+
+#. Key:	Input_IMC_Modifier_Desc
+#. SourceLocation:	/BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+#: /BBMGameFeatureCore/Input/ST_BBMGameFeatureCore_Input.ST_BBMGameFeatureCore_Input
+msgctxt "ST_BBMGameFeatureCore_Input,Input_IMC_Modifier_Desc"
+msgid "Shift, Alt, Ctrl 조합 입력 판정용 보조키 매핑 컨텍스트입니다."
+msgstr "Modifier key mapping context for Shift, Alt, and Ctrl chord input combinations."
 
 #. Key:	Item_Armor_Name
 #. SourceLocation:	/BBMGameFeatureCore/Item/ST_BBMGameFeatureCore_Item.ST_BBMGameFeatureCore_Item
 #: /BBMGameFeatureCore/Item/ST_BBMGameFeatureCore_Item.ST_BBMGameFeatureCore_Item
 msgctxt "ST_BBMGameFeatureCore_Item,Item_Armor_Name"
 msgid "갑옷 상의"
-msgstr ""
+msgstr "Chest Armor"
 
 #. Key:	Item_Boots_Name
 #. SourceLocation:	/BBMGameFeatureCore/Item/ST_BBMGameFeatureCore_Item.ST_BBMGameFeatureCore_Item
 #: /BBMGameFeatureCore/Item/ST_BBMGameFeatureCore_Item.ST_BBMGameFeatureCore_Item
 msgctxt "ST_BBMGameFeatureCore_Item,Item_Boots_Name"
 msgid "신발"
-msgstr ""
+msgstr "Shoes"
 
 #. Key:	Item_Bow_Name
 #. SourceLocation:	/BBMGameFeatureCore/Item/ST_BBMGameFeatureCore_Item.ST_BBMGameFeatureCore_Item
 #: /BBMGameFeatureCore/Item/ST_BBMGameFeatureCore_Item.ST_BBMGameFeatureCore_Item
 msgctxt "ST_BBMGameFeatureCore_Item,Item_Bow_Name"
 msgid "활"
-msgstr ""
+msgstr "Bow"
 
 #. Key:	Item_Dagger_Name
 #. SourceLocation:	/BBMGameFeatureCore/Item/ST_BBMGameFeatureCore_Item.ST_BBMGameFeatureCore_Item
 #: /BBMGameFeatureCore/Item/ST_BBMGameFeatureCore_Item.ST_BBMGameFeatureCore_Item
 msgctxt "ST_BBMGameFeatureCore_Item,Item_Dagger_Name"
 msgid "단검"
-msgstr ""
+msgstr "Dagger"
 
 #. Key:	Item_Shield_Name
 #. SourceLocation:	/BBMGameFeatureCore/Item/ST_BBMGameFeatureCore_Item.ST_BBMGameFeatureCore_Item
 #: /BBMGameFeatureCore/Item/ST_BBMGameFeatureCore_Item.ST_BBMGameFeatureCore_Item
 msgctxt "ST_BBMGameFeatureCore_Item,Item_Shield_Name"
 msgid "방패"
-msgstr ""
+msgstr "Shield"
 
 #. Key:	Item_Sword_Name
 #. SourceLocation:	/BBMGameFeatureCore/Item/ST_BBMGameFeatureCore_Item.ST_BBMGameFeatureCore_Item
 #: /BBMGameFeatureCore/Item/ST_BBMGameFeatureCore_Item.ST_BBMGameFeatureCore_Item
 msgctxt "ST_BBMGameFeatureCore_Item,Item_Sword_Name"
 msgid "검"
-msgstr ""
+msgstr "Sword"
 
 #. Key:	9A08AAAB48D8ADB2EBCFAE9668CFD08B
 #. SourceLocation:	/BBMGameFeatureCore/Stage/Encounter/DA_Combat_Forest_01.DA_Combat_Forest_01.DisplayName
 #: /BBMGameFeatureCore/Stage/Encounter/DA_Combat_Forest_01.DA_Combat_Forest_01.DisplayName
 msgctxt ",9A08AAAB48D8ADB2EBCFAE9668CFD08B"
 msgid "숲의 슬라임 조우"
-msgstr ""
+msgstr "Forest Slime Encounter"
 
 #. Key:	F5D7254A4E2D2755C1A668A08D051EAF
 #. SourceLocation:	/BBMGameFeatureCore/Stage/Encounter/DA_Combat_Forest_02.DA_Combat_Forest_02.DisplayName
 #: /BBMGameFeatureCore/Stage/Encounter/DA_Combat_Forest_02.DA_Combat_Forest_02.DisplayName
 msgctxt ",F5D7254A4E2D2755C1A668A08D051EAF"
 msgid "숲의 늑대 무리"
-msgstr ""
+msgstr "Forest Wolf Pack"
 
 #. Key:	839FCE3F45490B33EABF398A1B018198
 #. SourceLocation:	/BBMGameFeatureCore/Stage/Encounter/DA_Combat_Forest_Boss.DA_Combat_Forest_Boss.DisplayName
 #: /BBMGameFeatureCore/Stage/Encounter/DA_Combat_Forest_Boss.DA_Combat_Forest_Boss.DisplayName
 msgctxt ",839FCE3F45490B33EABF398A1B018198"
 msgid "숲의 군주 보스전"
-msgstr ""
+msgstr "Forest Lord Boss Battle"
 
 #. Key:	6AADBED74710B53035F72E8AC2698F5E
 #. SourceLocation:	/BBMGameFeatureCore/Stage/Encounter/DA_Event_ForestCamp.DA_Event_ForestCamp.DisplayName
 #: /BBMGameFeatureCore/Stage/Encounter/DA_Event_ForestCamp.DA_Event_ForestCamp.DisplayName
 msgctxt ",6AADBED74710B53035F72E8AC2698F5E"
 msgid "숲의 모험가 야영지"
-msgstr ""
+msgstr "Forest Adventurer's Camp"
 
 #. Key:	0B836C844654DC8263302C8EC9871BA3
 #. SourceLocation:	/BBMGameFeatureCore/Stage/Encounter/DA_Treasure_Forest.DA_Treasure_Forest.DisplayName
 #: /BBMGameFeatureCore/Stage/Encounter/DA_Treasure_Forest.DA_Treasure_Forest.DisplayName
 msgctxt ",0B836C844654DC8263302C8EC9871BA3"
 msgid "숲속의 보물 상자"
-msgstr ""
+msgstr "Forest Treasure Chest"
 
 #. Key:	4F50F71C489F80D7438587988E7CC56E
 #. SourceLocation:	/BBMGameFeatureCore/Stage/Region/DA_Region_Cave.DA_Region_Cave.RegionName
 #: /BBMGameFeatureCore/Stage/Region/DA_Region_Cave.DA_Region_Cave.RegionName
 msgctxt ",4F50F71C489F80D7438587988E7CC56E"
 msgid "동굴"
-msgstr ""
+msgstr "Cave"
 
 #. Key:	CBE91B044FC7C95ABAE4BB89C1323BBB
 #. SourceLocation:	/BBMGameFeatureCore/Stage/Region/DA_Region_DeepForest.DA_Region_DeepForest.RegionName
 #: /BBMGameFeatureCore/Stage/Region/DA_Region_DeepForest.DA_Region_DeepForest.RegionName
 msgctxt ",CBE91B044FC7C95ABAE4BB89C1323BBB"
 msgid "깊은 숲"
-msgstr ""
+msgstr "Deep Forest"
 
 #. Key:	5C5B32734C185D096437C697B3247C3F
 #. SourceLocation:	/BBMGameFeatureCore/Stage/Region/DA_Region_Forest.DA_Region_Forest.RegionName
 #: /BBMGameFeatureCore/Stage/Region/DA_Region_Forest.DA_Region_Forest.RegionName
 msgctxt ",5C5B32734C185D096437C697B3247C3F"
 msgid "숲"
-msgstr ""
+msgstr "Forest"
 
 #. Key:	4FD34C77465BB8B44C20D88557F5B1A5
 #. SourceLocation:	/BBMGameFeatureCore/Stage/Region/DA_Region_Highland.DA_Region_Highland.RegionName
 #: /BBMGameFeatureCore/Stage/Region/DA_Region_Highland.DA_Region_Highland.RegionName
 msgctxt ",4FD34C77465BB8B44C20D88557F5B1A5"
 msgid "고산지"
-msgstr ""
+msgstr "Highlands"
 
 #. Key:	A60E385C41CBE3E3D2E2CF8A20E283AF
 #. SourceLocation:	/BBMGameFeatureCore/Stage/Region/DA_Region_MushroomForest.DA_Region_MushroomForest.RegionName
 #: /BBMGameFeatureCore/Stage/Region/DA_Region_MushroomForest.DA_Region_MushroomForest.RegionName
 msgctxt ",A60E385C41CBE3E3D2E2CF8A20E283AF"
 msgid "버섯숲"
-msgstr ""
+msgstr "Mushroom Forest"
 
 #. Key:	4EE4B9E7481FFF33ED33BBAE7E110240
 #. SourceLocation:	/BBMGameFeatureCore/Stage/Region/DA_Region_Plains.DA_Region_Plains.RegionName
 #: /BBMGameFeatureCore/Stage/Region/DA_Region_Plains.DA_Region_Plains.RegionName
 msgctxt ",4EE4B9E7481FFF33ED33BBAE7E110240"
 msgid "평지"
-msgstr ""
+msgstr "Plains"
 
 #. Key:	31BDE34A481CB8FDF6248ABDB5EC6AD4
 #. SourceLocation:	/BBMGameFeatureCore/Stage/Region/DA_Region_RockyMountain.DA_Region_RockyMountain.RegionName
 #: /BBMGameFeatureCore/Stage/Region/DA_Region_RockyMountain.DA_Region_RockyMountain.RegionName
 msgctxt ",31BDE34A481CB8FDF6248ABDB5EC6AD4"
 msgid "바위산"
-msgstr ""
+msgstr "Rocky Mountain"
 
 #. Key:	2C9A09684AC718E934CD9281F1E6976F
 #. SourceLocation:	/BBMGameFeatureCore/Stage/Region/DA_Region_SnowMountain.DA_Region_SnowMountain.RegionName
 #: /BBMGameFeatureCore/Stage/Region/DA_Region_SnowMountain.DA_Region_SnowMountain.RegionName
 msgctxt ",2C9A09684AC718E934CD9281F1E6976F"
 msgid "설산"
-msgstr ""
+msgstr "Snowy Mountain"
+
+#. Key:	627BA0B64C02C31807A991B4C17E87B2
+#. SourceLocation:	/BBMGameFeatureCore/UI/Common/Entry/WBP_ComboBoxTextContentEntry.WBP_ComboBoxTextContentEntry_C:WidgetTree.TextBlock_19.Text
+#: /BBMGameFeatureCore/UI/Common/Entry/WBP_ComboBoxTextContentEntry.WBP_ComboBoxTextContentEntry_C:WidgetTree.TextBlock_19.Text
+msgctxt ",627BA0B64C02C31807A991B4C17E87B2"
+msgid "Text Block"
+msgstr "Text Block"
+
+#. Key:	76AADCE34348FEE6AA4216B2889BE61D
+#. SourceLocation:	/BBMGameFeatureCore/UI/Common/Entry/WBP_ComboBoxTextItemEntry.WBP_ComboBoxTextItemEntry_C:WidgetTree.TextBlock_19.Text
+#: /BBMGameFeatureCore/UI/Common/Entry/WBP_ComboBoxTextItemEntry.WBP_ComboBoxTextItemEntry_C:WidgetTree.TextBlock_19.Text
+msgctxt ",76AADCE34348FEE6AA4216B2889BE61D"
+msgid "Text Block"
+msgstr "Text Block"
+
+#. Key:	A11E7A5E4CE5A4F1012EE89D26F51625
+#. SourceLocation:	/BBMGameFeatureCore/UI/Common/WBP_Loading.WBP_Loading_C:WidgetTree.Txt_LoadingPercent.Text
+#: /BBMGameFeatureCore/UI/Common/WBP_Loading.WBP_Loading_C:WidgetTree.Txt_LoadingPercent.Text
+msgctxt ",A11E7A5E4CE5A4F1012EE89D26F51625"
+msgid "68%"
+msgstr "68%"
+
+#. Key:	ABE2635F4B9F1E125F497181E3B728FC
+#. SourceLocation:	/BBMGameFeatureCore/UI/Common/WBP_Loading.WBP_Loading_C:WidgetTree.Txt_TipContent.Text
+#: /BBMGameFeatureCore/UI/Common/WBP_Loading.WBP_Loading_C:WidgetTree.Txt_TipContent.Text
+msgctxt ",ABE2635F4B9F1E125F497181E3B728FC"
+msgid "배낭의 슬롯 배치 순서에 따라 이번 턴에 발동되는 8비트 행동 순서가 결정됩니다."
+msgstr "The arrangement of slots in your backpack determines the 8-beat action order triggered this turn."
+
+#. Key:	71136A614CFCB843030A278EEFA55CF2
+#. SourceLocation:	/BBMGameFeatureCore/UI/Common/WBP_Settings.WBP_Settings_C:WidgetTree.Txt_GameDesc.Text
+#: /BBMGameFeatureCore/UI/Common/WBP_Settings.WBP_Settings_C:WidgetTree.Txt_GameDesc.Text
+msgctxt ",71136A614CFCB843030A278EEFA55CF2"
+msgid "추가 예정."
+msgstr "Coming soon."
+
+#. Key:	CharSelect_Btn_Embark
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,CharSelect_Btn_Embark"
+msgid "원정 출격! (EMBARK)"
+msgstr "EMBARK!"
+
+#. Key:	CharSelect_Certificate_Title
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,CharSelect_Certificate_Title"
+msgid "상인 등록 증명서"
+msgstr "Merchant Registration Certificate"
+
+#. Key:	CharSelect_HeaderTitle
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,CharSelect_HeaderTitle"
+msgid "원정대 캐릭터 선택"
+msgstr "Select Expedition Character"
+
+#. Key:	CharSelect_Inventory_Title
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,CharSelect_Inventory_Title"
+msgid "초기 배낭 인벤토리"
+msgstr "Starting Backpack Inventory"
+
+#. Key:	CharSelect_Label_InitialHP
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,CharSelect_Label_InitialHP"
+msgid "초기 체력"
+msgstr "Starting HP"
+
+#. Key:	CharSelect_Label_Name
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,CharSelect_Label_Name"
+msgid "이름"
+msgstr "Name"
+
+#. Key:	CharSelect_Label_SpecialBeat
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,CharSelect_Label_SpecialBeat"
+msgid "특수 비트"
+msgstr "Special Beat"
+
+#. Key:	CharSelect_Label_StartGold
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,CharSelect_Label_StartGold"
+msgid "시작 골드"
+msgstr "Starting Gold"
+
+#. Key:	CharSelect_Label_Title
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,CharSelect_Label_Title"
+msgid "칭호"
+msgstr "Title"
+
+#. Key:	CharSelect_Preview_Caption
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,CharSelect_Preview_Caption"
+msgid "3D 캐릭터 포즈 프리뷰"
+msgstr "3D Character Pose Preview"
+
+#. Key:	CharSelect_Roster_Title
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,CharSelect_Roster_Title"
+msgid "상인 명부"
+msgstr "Merchant Roster"
+
+#. Key:	Common_Close
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Common_Close"
+msgid "닫기"
+msgstr "Close"
+
+#. Key:	Common_Input_None
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Common_Input_None"
+msgid "미지정"
+msgstr "None"
+
+#. Key:	Credits_Role_Art
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Credits_Role_Art"
+msgid "리드 비주얼 아트 & 애니메이션"
+msgstr "Lead Visual Art & Animation"
+
+#. Key:	Credits_Role_Design
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Credits_Role_Design"
+msgid "게임 디자인 & 시스템 기획"
+msgstr "Game Design & Systems"
+
+#. Key:	Credits_Role_Director
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Credits_Role_Director"
+msgid "총괄 디렉터 & 프로듀서"
+msgstr "Creative Director & Producer"
+
+#. Key:	Credits_Role_Sound
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Credits_Role_Sound"
+msgid "사운드 & 리듬 싱크 엔진"
+msgstr "Sound & Rhythm Sync Engine"
+
+#. Key:	Credits_SpecialThanks_Players
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Credits_SpecialThanks_Players"
+msgid "모든 배낭 상인 모험가 여러분"
+msgstr "All Beat Backpack Merchant Adventurers"
+
+#. Key:	Credits_SpecialThanks_Title
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Credits_SpecialThanks_Title"
+msgid "특별 감사"
+msgstr "Special Thanks"
+
+#. Key:	Credits_Subtitle
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Credits_Subtitle"
+msgid "~ CREDITS OF THE CARAVAN ~"
+msgstr "~ CREDITS OF THE CARAVAN ~"
+
+#. Key:	Credits_Title
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Credits_Title"
+msgid "명예의  전당"
+msgstr "Hall of Fame"
+
+#. Key:	Loading_Status_Text
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Loading_Status_Text"
+msgid "로딩 중..."
+msgstr "Loading..."
+
+#. Key:	Save_Indicator_Message
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Save_Indicator_Message"
+msgid "게임을 저장하고 있습니다..."
+msgstr "Saving game..."
+
+#. Key:	Settings_Audio_BeatVisualAssistDesc
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Audio_BeatVisualAssistDesc"
+msgid "전투 시 비트 시각화"
+msgstr "Visualize Beats in Combat"
+
+#. Key:	Settings_Audio_BGM
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Audio_BGM"
+msgid "배경음"
+msgstr "BGM"
+
+#. Key:	Settings_Audio_Dialogue
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Audio_Dialogue"
+msgid "다이얼로그"
+msgstr "Dialogue"
+
+#. Key:	Settings_Audio_Master
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Audio_Master"
+msgid "마스터"
+msgstr "Master"
+
+#. Key:	Settings_Audio_SFX
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Audio_SFX"
+msgid "효과음"
+msgstr "SFX"
+
+#. Key:	Settings_Btn_Apply
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Btn_Apply"
+msgid "설정 적용"
+msgstr "Apply"
+
+#. Key:	Settings_Btn_ResetDefaults
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Btn_ResetDefaults"
+msgid "기본값 복원"
+msgstr "Reset to Defaults"
+
+#. Key:	Settings_Game_Language
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Game_Language"
+msgid "언어"
+msgstr "Language"
+
+#. Key:	Settings_Game_Language_English
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Game_Language_English"
+msgid "영어"
+msgstr "English"
+
+#. Key:	Settings_Game_Language_Korean
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Game_Language_Korean"
+msgid "한국어"
+msgstr "Korean"
+
+#. Key:	Settings_Graphics_Resolution
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Graphics_Resolution"
+msgid "화면 해상도"
+msgstr "Resolution"
+
+#. Key:	Settings_Graphics_Resolution_FHD
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Graphics_Resolution_FHD"
+msgid "1920 x 1080"
+msgstr "1920 x 1080"
+
+#. Key:	Settings_Graphics_Resolution_HD
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Graphics_Resolution_HD"
+msgid "1280 x 720"
+msgstr "1280 x 720"
+
+#. Key:	Settings_Graphics_Resolution_HDPlus
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Graphics_Resolution_HDPlus"
+msgid "1600 x 900"
+msgstr "1600 x 900"
+
+#. Key:	Settings_Graphics_Resolution_QHD
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Graphics_Resolution_QHD"
+msgid "2560 x 1440"
+msgstr "2560 x 1440"
+
+#. Key:	Settings_Graphics_VSync
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Graphics_VSync"
+msgid "수직 동기화"
+msgstr "VSync"
+
+#. Key:	Settings_Graphics_WindowMode
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Graphics_WindowMode"
+msgid "화면 모드"
+msgstr "Window Mode"
+
+#. Key:	Settings_Graphics_WindowMode_Fullscreen
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Graphics_WindowMode_Fullscreen"
+msgid "전체 화면"
+msgstr "Fullscreen"
+
+#. Key:	Settings_Graphics_WindowMode_Windowed
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Graphics_WindowMode_Windowed"
+msgid "창 모드"
+msgstr "Windowed"
+
+#. Key:	Settings_Graphics_WindowMode_WindowedFullscreen
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Graphics_WindowMode_WindowedFullscreen"
+msgid "테두리 없는 창 모드"
+msgstr "Borderless Windowed"
+
+#. Key:	Settings_Group_AudioVisualization
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Group_AudioVisualization"
+msgid "시각 보조 효과"
+msgstr "Visual Assist"
+
+#. Key:	Settings_Group_Gameplay
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Group_Gameplay"
+msgid "게임 플레이"
+msgstr "Gameplay"
+
+#. Key:	Settings_Group_Localization
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Group_Localization"
+msgid "현지화"
+msgstr "Localization"
+
+#. Key:	Settings_Group_Rendering
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Group_Rendering"
+msgid "렌더링"
+msgstr "Rendering"
+
+#. Key:	Settings_Group_Volumes
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Group_Volumes"
+msgid "볼륨 설정"
+msgstr "Volume"
+
+#. Key:	Settings_Group_Window
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Group_Window"
+msgid "윈도우"
+msgstr "Window"
+
+#. Key:	Settings_Tab_Audio
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Tab_Audio"
+msgid "오디오"
+msgstr "Audio"
+
+#. Key:	Settings_Tab_Controls
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Tab_Controls"
+msgid "조작"
+msgstr "Controls"
+
+#. Key:	Settings_Tab_Game
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Tab_Game"
+msgid "게임"
+msgstr "Game"
+
+#. Key:	Settings_Tab_Graphics
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Tab_Graphics"
+msgid "그래픽"
+msgstr "Graphics"
+
+#. Key:	Settings_Title
+#. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+#: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
+msgctxt "ST_BBMGameFeatureCore_UI,Settings_Title"
+msgid "환경 설정"
+msgstr "Settings"
 
 #. Key:	Title_Menu_Continue
 #. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
 #: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
 msgctxt "ST_BBMGameFeatureCore_UI,Title_Menu_Continue"
 msgid "이어하기"
-msgstr ""
+msgstr "Continue"
 
 #. Key:	Title_Menu_Credits
 #. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
 #: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
 msgctxt "ST_BBMGameFeatureCore_UI,Title_Menu_Credits"
 msgid "크레딧"
-msgstr ""
+msgstr "Credits"
 
 #. Key:	Title_Menu_NewGame
 #. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
 #: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
 msgctxt "ST_BBMGameFeatureCore_UI,Title_Menu_NewGame"
 msgid "처음 시작"
-msgstr ""
+msgstr "New Game"
 
 #. Key:	Title_Menu_Quit
 #. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
 #: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
 msgctxt "ST_BBMGameFeatureCore_UI,Title_Menu_Quit"
 msgid "게임 종료"
-msgstr ""
+msgstr "Quit"
 
 #. Key:	Title_Menu_Settings
 #. SourceLocation:	/BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
 #: /BBMGameFeatureCore/UI/ST_BBMGameFeatureCore_UI.ST_BBMGameFeatureCore_UI
 msgctxt "ST_BBMGameFeatureCore_UI,Title_Menu_Settings"
 msgid "환경설정"
-msgstr ""
+msgstr "Settings"
+
+#. Key:	1B53800E44D031C35F01D6927025FE8D
+#. SourceLocation:	/BBMGameFeatureCore/UI/Title/Entry/WBP_CharSelectRosterEntry.WBP_CharSelectRosterEntry_C:WidgetTree.Txt_MerchantName.Text
+#: /BBMGameFeatureCore/UI/Title/Entry/WBP_CharSelectRosterEntry.WBP_CharSelectRosterEntry_C:WidgetTree.Txt_MerchantName.Text
+msgctxt ",1B53800E44D031C35F01D6927025FE8D"
+msgid "고글비어드"
+msgstr "Gogglebeard"
+
+#. Key:	4C59E23F408638D967BD14A1D5E6FA76
+#. SourceLocation:	/BBMGameFeatureCore/UI/Title/Entry/WBP_CharSelectRosterEntry.WBP_CharSelectRosterEntry_C:WidgetTree.Txt_MerchantRole.Text
+#: /BBMGameFeatureCore/UI/Title/Entry/WBP_CharSelectRosterEntry.WBP_CharSelectRosterEntry_C:WidgetTree.Txt_MerchantRole.Text
+msgctxt ",4C59E23F408638D967BD14A1D5E6FA76"
+msgid "모험 보부상"
+msgstr "Adventure Peddler"
+
+#. Key:	4B1C163349EC00180628259F4B3F66E5
+#. SourceLocation:	/BBMGameFeatureCore/UI/Title/Entry/WBP_CreditsEntry.WBP_CreditsEntry_C:WidgetTree.Txt_CreditNames.Text
+#: /BBMGameFeatureCore/UI/Title/Entry/WBP_CreditsEntry.WBP_CreditsEntry_C:WidgetTree.Txt_CreditNames.Text
+msgctxt ",4B1C163349EC00180628259F4B3F66E5"
+msgid "Test Test Test Test TestTestTestTest \r\nTest Test Test"
+msgstr "Test Test Test Test TestTestTestTest \r\nTest Test Test"
+
+#. Key:	87D9AD0645A7D95D318A97976768B388
+#. SourceLocation:	/BBMGameFeatureCore/UI/Title/WBP_CharacterSelect.WBP_CharacterSelect_C:WidgetTree.Txt_EnhancedHint.Text
+#: /BBMGameFeatureCore/UI/Title/WBP_CharacterSelect.WBP_CharacterSelect_C:WidgetTree.Txt_EnhancedHint.Text
+msgctxt ",87D9AD0645A7D95D318A97976768B388"
+msgid "초기 배낭 효과들을 나열하는 칸"
+msgstr "Starting backpack effects list"
+
+#. Key:	D53173B6444C67196DCA10BB14884083
+#. SourceLocation:	/BBMGameFeatureCore/UI/Title/WBP_CharacterSelect.WBP_CharacterSelect_C:WidgetTree.Txt_SpecialTrait.Text
+#: /BBMGameFeatureCore/UI/Title/WBP_CharacterSelect.WBP_CharacterSelect_C:WidgetTree.Txt_SpecialTrait.Text
+msgctxt ",D53173B6444C67196DCA10BB14884083"
+msgid "특수 능력 설명창입니다.설명이 길어  다중 줄을 차지할 가능성이 있습니다."
+msgstr "Special trait description box. Long descriptions may span multiple lines."
+
+#. Key:	296955EA46048F6C3F0255BA14EA6161
+#. SourceLocation:	/BBMGameFeatureCore/UI/Title/WBP_CharacterSelect.WBP_CharacterSelect_C:WidgetTree.Txt_StatInitialHP.Text
+#: /BBMGameFeatureCore/UI/Title/WBP_CharacterSelect.WBP_CharacterSelect_C:WidgetTree.Txt_StatInitialHP.Text
+msgctxt ",296955EA46048F6C3F0255BA14EA6161"
+msgid "초기 체력 칸"
+msgstr "Starting HP field"
+
+#. Key:	2DB874314749B781B988AEBE5DBA8EFB
+#. SourceLocation:	/BBMGameFeatureCore/UI/Title/WBP_CharacterSelect.WBP_CharacterSelect_C:WidgetTree.Txt_StatName.Text
+#: /BBMGameFeatureCore/UI/Title/WBP_CharacterSelect.WBP_CharacterSelect_C:WidgetTree.Txt_StatName.Text
+msgctxt ",2DB874314749B781B988AEBE5DBA8EFB"
+msgid "이름 칸"
+msgstr "Name field"
+
+#. Key:	DE881BB24852547C5ECB339C72829675
+#. SourceLocation:	/BBMGameFeatureCore/UI/Title/WBP_CharacterSelect.WBP_CharacterSelect_C:WidgetTree.Txt_StatStartGold.Text
+#: /BBMGameFeatureCore/UI/Title/WBP_CharacterSelect.WBP_CharacterSelect_C:WidgetTree.Txt_StatStartGold.Text
+msgctxt ",DE881BB24852547C5ECB339C72829675"
+msgid "시작 골드 칸"
+msgstr "Starting gold field"
+
+#. Key:	A4486FE443CD3210663D1DA0753FC65B
+#. SourceLocation:	/BBMGameFeatureCore/UI/Title/WBP_CharacterSelect.WBP_CharacterSelect_C:WidgetTree.Txt_StatTitle.Text
+#: /BBMGameFeatureCore/UI/Title/WBP_CharacterSelect.WBP_CharacterSelect_C:WidgetTree.Txt_StatTitle.Text
+msgctxt ",A4486FE443CD3210663D1DA0753FC65B"
+msgid "별칭 이름 칸"
+msgstr "Alias title field"
+
+#. Key:	8B0B1CF04118A79385FCE7BD039AE8C0
+#. SourceLocation:	/BBMGameFeatureCore/UI/Title/WBP_Credits.WBP_Credits_C:WidgetTree.Txt_DividerBottom.Text
+#: /BBMGameFeatureCore/UI/Title/WBP_Credits.WBP_Credits_C:WidgetTree.Txt_DividerBottom.Text
+msgctxt ",8B0B1CF04118A79385FCE7BD039AE8C0"
+msgid "- - - - - - - - - - - - - - - - - - - - - - - -"
+msgstr "- - - - - - - - - - - - - - - - - - - - - - - -"
+
+#. Key:	50B2D46744A76EE66CADE7B5768B5D44
+#. SourceLocation:	/BBMGameFeatureCore/UI/Title/WBP_Credits.WBP_Credits_C:WidgetTree.Txt_ThankYou.Text
+#: /BBMGameFeatureCore/UI/Title/WBP_Credits.WBP_Credits_C:WidgetTree.Txt_ThankYou.Text
+msgctxt ",50B2D46744A76EE66CADE7B5768B5D44"
+msgid "Thank You for Playing!"
+msgstr "Thank You for Playing!"
 
 #. Key:	D461F7A74A36467E41C94F8C9B2B3BB7
-#. SourceLocation:	/BBMGameFeatureCore/UI/WBP_Title.WBP_Title_C:WidgetTree.Txt_Copyright.Text
-#: /BBMGameFeatureCore/UI/WBP_Title.WBP_Title_C:WidgetTree.Txt_Copyright.Text
+#. SourceLocation:	/BBMGameFeatureCore/UI/Title/WBP_Title.WBP_Title_C:WidgetTree.Txt_Copyright.Text
+#: /BBMGameFeatureCore/UI/Title/WBP_Title.WBP_Title_C:WidgetTree.Txt_Copyright.Text
 msgctxt ",D461F7A74A36467E41C94F8C9B2B3BB7"
 msgid "© 2026 BBM Project. All Rights Reserved."
-msgstr ""
+msgstr "© 2026 BBM Project. All Rights Reserved."
 
 #. Key:	5ED59396410352996384769CF470D356
-#. SourceLocation:	/BBMGameFeatureCore/UI/WBP_Title.WBP_Title_C:WidgetTree.Txt_Version.Text
-#: /BBMGameFeatureCore/UI/WBP_Title.WBP_Title_C:WidgetTree.Txt_Version.Text
+#. SourceLocation:	/BBMGameFeatureCore/UI/Title/WBP_Title.WBP_Title_C:WidgetTree.Txt_Version.Text
+#: /BBMGameFeatureCore/UI/Title/WBP_Title.WBP_Title_C:WidgetTree.Txt_Version.Text
 msgctxt ",5ED59396410352996384769CF470D356"
 msgid "v0.1.0-alpha | DEMO BUILD"
-msgstr ""
+msgstr "v0.1.0-alpha | DEMO BUILD"
 

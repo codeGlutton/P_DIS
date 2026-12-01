@@ -6,6 +6,7 @@
 
 #include "Combat/BBMCombatManagerSubsystem.h"
 #include "Combat/BBM1DTileMapActor.h"
+#include "Global/BBMGlobalSettings.h"
 #include "Combat/Pawn/BBMCombatantBase.h"
 #include "Combat/Pawn/BBMPlayerMerchantBase.h"
 #include "Combat/Pawn/BBMAICombatantBase.h"
@@ -25,6 +26,7 @@
 #include "GameplayEffect.h"
 #include "AbilitySystemComponent.h"
 #include "Engine/World.h"
+#include "TimerManager.h"
 
 namespace
 {
@@ -307,6 +309,8 @@ bool UBBMCombatManagerSubsystem::SetupEncounterFromInstancedStruct(
 
 void UBBMCombatManagerSubsystem::ClearCurrentEncounter()
 {
+	StopTurnVisualPlayback(true);
+
 	ActiveCombatEncounterDef = nullptr;
 	ActiveTileMapActor = nullptr;
 	ActiveBeatRangeHandles.Empty();
@@ -332,10 +336,14 @@ void UBBMCombatManagerSubsystem::InitializeBattleFormation(ABBMPlayerMerchantBas
 	AllyLane.Slots.Empty();
 	EnemyLane.Slots.Empty();
 
-	// 아군 레인: 플레이어 상인을 최전방 Index 0에 배치
+	// 아군 레인: 플레이어 상인을 최전방 Index 0에 배치 및 전투 시작 시 초기 배낭 위치 스냅샷 기록
 	if (Merchant != nullptr)
 	{
 		AllyLane.Slots.Add(Merchant);
+		if (UBBMInventoryComponent* InvenComp = Merchant->GetInventoryComponent())
+		{
+			InvenComp->CaptureInitialItemPlacements();
+		}
 	}
 
 	// 적군 레인: 몬스터들을 Index 0부터 차례로 배치
@@ -860,25 +868,66 @@ void UBBMCombatManagerSubsystem::RemoveItemGrantedEffects(ABBMCombatantBase* Tar
 	}
 }
 
+void UBBMCombatManagerSubsystem::CapturePlayerInitialItemPositions()
+{
+	if (ABBMPlayerMerchantBase* Merchant = FindActivePlayerMerchant())
+	{
+		if (UBBMInventoryComponent* InvenComp = Merchant->GetInventoryComponent())
+		{
+			InvenComp->CaptureInitialItemPlacements();
+		}
+	}
+}
+
+bool UBBMCombatManagerSubsystem::CanPlayerExecuteNormalTurn() const
+{
+	if (const ABBMPlayerMerchantBase* Merchant = FindActivePlayerMerchant())
+	{
+		return Merchant->HasUsableCombatItemsInInventory();
+	}
+
+	return false;
+}
+
 bool UBBMCombatManagerSubsystem::SimulateTurn(FBBMTurnVisualResult& OutTurnResult)
 {
+	return ExecuteTurnSimulation(OutTurnResult, false, nullptr);
+}
+
+bool UBBMCombatManagerSubsystem::ExecuteRerollTurn(FBBMTurnVisualResult& OutTurnResult, TArray<UDISItemStack*>& OutFailedToRestoreWeapons)
+{
+	OutFailedToRestoreWeapons.Reset();
+	return ExecuteTurnSimulation(OutTurnResult, true, &OutFailedToRestoreWeapons);
+}
+
+bool UBBMCombatManagerSubsystem::ExecuteTurnSimulation(FBBMTurnVisualResult& OutTurnResult, bool bInIsRerollTurn, TArray<UDISItemStack*>* OutFailedToRestoreWeapons)
+{
 	OutTurnResult.BeatResults.Empty();
+	OutTurnResult.StatusTickResult = FBBMVisualWindowResult();
 	OutTurnResult.TurnEndResult = FBBMVisualWindowResult();
 
-	// 1. 한 턴 시작 시 행동 처리: 플레이어 상인(ABBMPlayerMerchantBase) 비트 시퀀스 업데이트
+	// 1. 한 턴 시작 시 행동 처리: 일반 턴이면 배낭 기반 비트 시퀀스 합성, 리롤 턴이면 플레이어 시퀀스를 비우고 1턴 휴식
 	for (ABBMCombatantBase* Combatant : GetAllCombatants())
 	{
 		if (ABBMPlayerMerchantBase* Merchant = Cast<ABBMPlayerMerchantBase>(Combatant))
 		{
-			Merchant->UpdateBeatSequence();
+			if (bInIsRerollTurn == true)
+			{
+				Merchant->ClearBeatSequence();
+			}
+			else
+			{
+				Merchant->UpdateBeatSequence();
+			}
 		}
 	}
 
 	bool bEnded = false;
 	bool bVictory = false;
 
-	// 2. 비트 루프 (비트 0 ~ 7)
-	for (int32 BeatIndex = 0; BeatIndex < 8; ++BeatIndex)
+	// 2. 비트 루프 (비트 0 ~ MaxBeatsPerTurn - 1)
+	const int32 MaxBeatsPerTurn = UBBMGlobalSettings::GetMaxBeatsPerTurn();
+	for (int32 BeatIndex = 0; BeatIndex < MaxBeatsPerTurn; ++BeatIndex)
 	{
 		FBBMBeatResult CurrentBeatResult;
 		CurrentBeatResult.BeatIndex = BeatIndex;
@@ -975,6 +1024,12 @@ bool UBBMCombatManagerSubsystem::SimulateTurn(FBBMTurnVisualResult& OutTurnResul
 	}
 	else
 	{
+		// 리롤 턴 종료 후 UsedItemStorage 무기 및 인벤토리 아이템을 전투 초기 위치로 복원함
+		if (bInIsRerollTurn == true)
+		{
+			RestorePlayerWeaponsAndInventoryToInitialPositions(OutFailedToRestoreWeapons);
+		}
+
 		for (ABBMCombatantBase* Combatant : GetAllCombatants())
 		{
 			if (ABBMAICombatantBase* AICombatant = Cast<ABBMAICombatantBase>(Combatant))
@@ -985,6 +1040,153 @@ bool UBBMCombatManagerSubsystem::SimulateTurn(FBBMTurnVisualResult& OutTurnResul
 	}
 
 	return true;
+}
+
+bool UBBMCombatManagerSubsystem::StartTurnVisualPlayback(const FBBMTurnVisualResult& InTurnResult)
+{
+	UWorld* World = GetWorld();
+	if (World == nullptr)
+	{
+		return false;
+	}
+
+	StopTurnVisualPlayback(false);
+
+	CachedPlaybackTurnResult = InTurnResult;
+	CurrentPlaybackBeatIndex = 0;
+	CurrentPlaybackWindowIndex = 0;
+	bIsVisualPlaybackActive = true;
+
+	// 첫 번째 윈도우(1비트 시작 & 바닥 타일 점등)를 즉시 실행한 뒤, 잔여 스텝이 있으면 4윈도우 타이머 가동
+	AdvanceVisualPlaybackStep();
+
+	if (bIsVisualPlaybackActive == true)
+	{
+		const float WindowDuration = UBBMGlobalSettings::GetVisualWindowDurationSeconds();
+		World->GetTimerManager().SetTimer(
+			VisualPlaybackTimerHandle,
+			this,
+			&UBBMCombatManagerSubsystem::AdvanceVisualPlaybackStep,
+			WindowDuration,
+			true
+		);
+	}
+
+	return true;
+}
+
+void UBBMCombatManagerSubsystem::StopTurnVisualPlayback(bool bClearLitTiles)
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(VisualPlaybackTimerHandle);
+	}
+	VisualPlaybackTimerHandle.Invalidate();
+
+	bIsVisualPlaybackActive = false;
+	CurrentPlaybackBeatIndex = 0;
+	CurrentPlaybackWindowIndex = 0;
+	CachedPlaybackTurnResult = FBBMTurnVisualResult();
+
+	if (bClearLitTiles == true && ActiveTileMapActor != nullptr && IsValid(ActiveTileMapActor) == true)
+	{
+		ActiveTileMapActor->ClearAllLitTiles();
+	}
+}
+
+void UBBMCombatManagerSubsystem::AdvanceVisualPlaybackStep()
+{
+	if (bIsVisualPlaybackActive == false)
+	{
+		return;
+	}
+
+	const int32 NumBeats = CachedPlaybackTurnResult.BeatResults.Num();
+
+	// 1. 비트별 윈도우 순회 중 빈 WindowResults 방어 스킵
+	while (CurrentPlaybackBeatIndex < NumBeats)
+	{
+		const FBBMBeatResult& BeatResult = CachedPlaybackTurnResult.BeatResults[CurrentPlaybackBeatIndex];
+		if (BeatResult.WindowResults.IsValidIndex(CurrentPlaybackWindowIndex) == true)
+		{
+			// 비트 진입 첫 윈도우 시점에 3D 바닥 타일 우→좌 누적 점등 동기화
+			if (CurrentPlaybackWindowIndex == 0 && ActiveTileMapActor != nullptr && IsValid(ActiveTileMapActor) == true)
+			{
+				ActiveTileMapActor->SetBeatLitProgress(BeatResult.BeatIndex);
+			}
+
+			const FBBMVisualWindowResult& WindowResult = BeatResult.WindowResults[CurrentPlaybackWindowIndex];
+			OnVisualWindowStepNative.Broadcast(BeatResult.BeatIndex, WindowResult.VisualWindow, WindowResult);
+
+			++CurrentPlaybackWindowIndex;
+			if (CurrentPlaybackWindowIndex >= BeatResult.WindowResults.Num())
+			{
+				CurrentPlaybackWindowIndex = 0;
+				++CurrentPlaybackBeatIndex;
+			}
+			return;
+		}
+
+		CurrentPlaybackWindowIndex = 0;
+		++CurrentPlaybackBeatIndex;
+	}
+
+	// 2. 모든 비트 완료 후 상태이상 틱 윈도우 (이 시점까지 누적 점등 유지)
+	if (CurrentPlaybackBeatIndex == NumBeats)
+	{
+		OnVisualWindowStepNative.Broadcast(INDEX_NONE, EBBMVisualWindow::ImpactWindow, CachedPlaybackTurnResult.StatusTickResult);
+		++CurrentPlaybackBeatIndex;
+		return;
+	}
+
+	// 3. 턴 종료 정리 윈도우 및 완료 후 바닥 일괄 소등
+	if (CurrentPlaybackBeatIndex == NumBeats + 1)
+	{
+		OnVisualWindowStepNative.Broadcast(INDEX_NONE, EBBMVisualWindow::PostMoveWindow, CachedPlaybackTurnResult.TurnEndResult);
+		StopTurnVisualPlayback(true);
+		OnTurnVisualPlaybackFinishedNative.Broadcast();
+		return;
+	}
+
+	StopTurnVisualPlayback(true);
+	OnTurnVisualPlaybackFinishedNative.Broadcast();
+}
+
+ABBMPlayerMerchantBase* UBBMCombatManagerSubsystem::FindActivePlayerMerchant() const
+{
+	if (ActivePlayerMerchant != nullptr && IsValid(ActivePlayerMerchant) == true)
+	{
+		return ActivePlayerMerchant;
+	}
+
+	for (ABBMCombatantBase* Combatant : GetCombatantsInLane(EBBMCombatLane::AllyLane))
+	{
+		if (ABBMPlayerMerchantBase* Merchant = Cast<ABBMPlayerMerchantBase>(Combatant))
+		{
+			return Merchant;
+		}
+	}
+
+	return nullptr;
+}
+
+int32 UBBMCombatManagerSubsystem::RestorePlayerWeaponsAndInventoryToInitialPositions(TArray<UDISItemStack*>* OutFailedToRestoreWeapons)
+{
+	ABBMPlayerMerchantBase* Merchant = FindActivePlayerMerchant();
+	if (Merchant == nullptr)
+	{
+		return 0;
+	}
+
+	UBBMInventoryComponent* InvenComp = Merchant->GetInventoryComponent();
+	if (InvenComp == nullptr)
+	{
+		return 0;
+	}
+
+	TArray<UDISItemStack*> LocalFailedList;
+	TArray<UDISItemStack*>& FailedTarget = (OutFailedToRestoreWeapons != nullptr) ? *OutFailedToRestoreWeapons : LocalFailedList;
+	return InvenComp->RestoreUsedItemsAndInventoryToInitialPositions(FailedTarget);
 }
 
 void UBBMCombatManagerSubsystem::ProcessBeatStart(int32 BeatIndex, TMap<TWeakObjectPtr<ABBMCombatantBase>, FGameplayTag>& OutStartAnimLayers)
@@ -1240,20 +1442,20 @@ void UBBMCombatManagerSubsystem::ProcessBattleOutcome(bool bVictory)
 {
 	if (bVictory == true)
 	{
-		// 1. UsedEquipmentStorage 전달
+		// 1. 전투 승리로 인한 다음 만남 진입 전, UsedItemStorage 무기 및 배낭 아이템을 초기 위치로 복원
+		RestorePlayerWeaponsAndInventoryToInitialPositions();
+
+		// 2. UsedEquipmentStorage 전달
 		TArray<UDISItemStack*> UsedEquipmentList;
-		if (ABBMCombatantBase* AllyFront = GetFrontlineCombatant(EBBMCombatLane::AllyLane))
+		if (ABBMPlayerMerchantBase* Merchant = FindActivePlayerMerchant())
 		{
-			if (ABBMPlayerMerchantBase* Merchant = Cast<ABBMPlayerMerchantBase>(AllyFront))
+			if (UBBMInventoryComponent* InvenComp = Merchant->GetInventoryComponent())
 			{
-				if (UBBMInventoryComponent* InvenComp = Merchant->GetInventoryComponent())
-				{
-					UsedEquipmentList = InvenComp->GetArchivedEquipmentStacks();
-				}
+				UsedEquipmentList = InvenComp->GetArchivedEquipmentStacks();
 			}
 		}
 
-		// 2. 보상 아이템 PAD 목록 전달 (PendingRewardItemIds)
+		// 3. 보상 아이템 PAD 목록 전달 (PendingRewardItemIds)
 		const TArray<FPrimaryAssetId>& RewardItemIds = PendingRewardItemIds;
 
 		OnCombatVictory.Broadcast(UsedEquipmentList, RewardItemIds);

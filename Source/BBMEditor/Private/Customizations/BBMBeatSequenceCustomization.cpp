@@ -5,6 +5,7 @@
  *********************************************************************/
 
 #include "Customizations/BBMBeatSequenceCustomization.h"
+#include "Global/BBMGlobalSettings.h"
 #include "Item/BBMBeatTypes.h"
 #include "DetailWidgetRow.h"
 #include "IDetailChildrenBuilder.h"
@@ -122,9 +123,10 @@ TSharedRef<SWidget> FBBMBeatSequenceCustomization::BuildTimelineWidget()
 		BuildAnimLayerRangesTrack(Sequence)
 	];
 
-	// 3. 비트 번호 인디케이터 (1 ~ 8)
+	// 3. 비트 번호 인디케이터 (1 ~ MaxBeatsPerTurn)
+	const int32 MaxBeatsPerTurn = UBBMGlobalSettings::GetMaxBeatsPerTurn();
 	TSharedRef<SHorizontalBox> BeatNumbersBox = SNew(SHorizontalBox);
-	for (int32 BeatIndex = 0; BeatIndex < 8; ++BeatIndex)
+	for (int32 BeatIndex = 0; BeatIndex < MaxBeatsPerTurn; ++BeatIndex)
 	{
 		const bool bIsPairBorder = (BeatIndex % 2 == 1);
 		const bool bIsAssignedBeat = (Sequence != nullptr && Sequence->Beats.IsValidIndex(BeatIndex));
@@ -248,11 +250,12 @@ TSharedRef<SWidget> FBBMBeatSequenceCustomization::BuildEffectRangesTrack(const 
 		FLinearColor(0.9f, 0.4f, 0.3f, 1.0f)  // 코랄
 	};
 
+	const int32 MaxBeatsPerTurn = UBBMGlobalSettings::GetMaxBeatsPerTurn();
 	for (int32 RangeIndex = 0; RangeIndex < Sequence->EffectRanges.Num(); ++RangeIndex)
 	{
 		const FBBMBeatEffectRange& Range = Sequence->EffectRanges[RangeIndex];
-		const int32 Start = FMath::Clamp(Range.StartBeat, 0, 8);
-		const int32 End = FMath::Clamp(Range.EndBeat, 0, 8);
+		const int32 Start = FMath::Clamp(Range.StartBeat, 0, MaxBeatsPerTurn);
+		const int32 End = FMath::Clamp(Range.EndBeat, 0, MaxBeatsPerTurn);
 
 		TSharedRef<SHorizontalBox> RowBox = SNew(SHorizontalBox);
 
@@ -304,10 +307,10 @@ TSharedRef<SWidget> FBBMBeatSequenceCustomization::BuildEffectRangesTrack(const 
 		}
 
 		// End 이후 공백
-		if (End < 8)
+		if (End < MaxBeatsPerTurn)
 		{
 			RowBox->AddSlot()
-			.FillWidth(static_cast<float>(8 - End))
+			.FillWidth(static_cast<float>(MaxBeatsPerTurn - End))
 			[
 				SNullWidget::NullWidget
 			];
@@ -361,11 +364,12 @@ TSharedRef<SWidget> FBBMBeatSequenceCustomization::BuildAnimLayerRangesTrack(con
 		FLinearColor(0.95f, 0.55f, 0.20f, 1.0f)  // 앰버 오렌지
 	};
 
+	const int32 MaxBeatsPerTurn = UBBMGlobalSettings::GetMaxBeatsPerTurn();
 	for (int32 RangeIndex = 0; RangeIndex < Sequence->AnimLayerRanges.Num(); ++RangeIndex)
 	{
 		const FBBMBeatAnimLayerRange& Range = Sequence->AnimLayerRanges[RangeIndex];
-		const int32 Start = FMath::Clamp(Range.StartBeat, 0, 8);
-		const int32 End = FMath::Clamp(Range.EndBeat, 0, 8);
+		const int32 Start = FMath::Clamp(Range.StartBeat, 0, MaxBeatsPerTurn);
+		const int32 End = FMath::Clamp(Range.EndBeat, 0, MaxBeatsPerTurn);
 
 		TSharedRef<SHorizontalBox> RowBox = SNew(SHorizontalBox);
 
@@ -422,10 +426,10 @@ TSharedRef<SWidget> FBBMBeatSequenceCustomization::BuildAnimLayerRangesTrack(con
 		}
 
 		// End 이후 공백
-		if (End < 8)
+		if (End < MaxBeatsPerTurn)
 		{
 			RowBox->AddSlot()
-			.FillWidth(static_cast<float>(8 - End))
+			.FillWidth(static_cast<float>(MaxBeatsPerTurn - End))
 			[
 				SNullWidget::NullWidget
 			];
@@ -445,8 +449,9 @@ TSharedRef<SWidget> FBBMBeatSequenceCustomization::BuildAnimLayerRangesTrack(con
 TSharedRef<SWidget> FBBMBeatSequenceCustomization::BuildActionsTrack(const FBBMBeatSequence* Sequence)
 {
 	TSharedRef<SHorizontalBox> ActionsBox = SNew(SHorizontalBox);
+	const int32 MaxBeatsPerTurn = UBBMGlobalSettings::GetMaxBeatsPerTurn();
 
-	for (int32 BeatIndex = 0; BeatIndex < 8; ++BeatIndex)
+	for (int32 BeatIndex = 0; BeatIndex < MaxBeatsPerTurn; ++BeatIndex)
 	{
 		const bool bIsPairBorder = (BeatIndex % 2 == 1);
 		const bool bHasBeat = (Sequence != nullptr && Sequence->Beats.IsValidIndex(BeatIndex));
@@ -593,8 +598,9 @@ TSharedRef<SWidget> FBBMBeatSequenceCustomization::BuildActionsTrack(const FBBMB
 TSharedRef<SWidget> FBBMBeatSequenceCustomization::BuildAnimationsTrack(const FBBMBeatSequence* Sequence)
 {
 	TSharedRef<SHorizontalBox> AnimationsBox = SNew(SHorizontalBox);
+	const int32 MaxBeatsPerTurn = UBBMGlobalSettings::GetMaxBeatsPerTurn();
 
-	for (int32 BeatIndex = 0; BeatIndex < 8; ++BeatIndex)
+	for (int32 BeatIndex = 0; BeatIndex < MaxBeatsPerTurn; ++BeatIndex)
 	{
 		const bool bIsPairBorder = (BeatIndex % 2 == 1);
 		const bool bHasBeat = (Sequence != nullptr && Sequence->Beats.IsValidIndex(BeatIndex));
@@ -786,6 +792,7 @@ FText FBBMBeatSequenceCustomization::GetSummaryText() const
 		return LOCTEXT("NullSequenceSummary", "시퀀스 데이터 없음");
 	}
 
+	const int32 MaxBeatsPerTurn = UBBMGlobalSettings::GetMaxBeatsPerTurn();
 	const int32 BeatCount = Sequence->Beats.Num();
 	const int32 RangeCount = Sequence->EffectRanges.Num();
 	const int32 AnimLayerCount = Sequence->AnimLayerRanges.Num();
@@ -794,11 +801,11 @@ FText FBBMBeatSequenceCustomization::GetSummaryText() const
 	FText StatusText;
 	if (bValid == false)
 	{
-		StatusText = LOCTEXT("InvalidBeatText", "규격 초과(>8)");
+		StatusText = FText::Format(LOCTEXT("InvalidBeatText", "규격 초과(>{0})"), FText::AsNumber(MaxBeatsPerTurn));
 	}
-	else if (BeatCount == 8)
+	else if (BeatCount == MaxBeatsPerTurn)
 	{
-		StatusText = LOCTEXT("FullEightBeatsText", "완전 8비트");
+		StatusText = FText::Format(LOCTEXT("FullTurnBeatsText", "완전 {0}비트"), FText::AsNumber(MaxBeatsPerTurn));
 	}
 	else
 	{

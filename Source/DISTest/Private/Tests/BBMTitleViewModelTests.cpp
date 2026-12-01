@@ -13,28 +13,33 @@
 #include "WorldUITypes.h"
 #include "UI/BBMUITypes.h"
 #include "Widget/WorldUserWidgetBase.h"
-#include "UI/Widget/BBMTitleWidget.h"
-#include "UI/Widget/BBMSettingsWidget.h"
-#include "UI/Widget/BBMTabEntryWidget.h"
-#include "UI/Widget/BBMSettingsTabEntryWidget.h"
-#include "UI/Widget/BBMCharacterSelectWidget.h"
-#include "UI/Widget/BBMCreditsWidget.h"
+#include "Widget/WorldLayerRootWidget.h"
+#include "WorldWidgetTestHelpers.h"
+#include "UI/Widget/Title/BBMTitleWidget.h"
+#include "UI/Widget/Settings/BBMSettingsWidget.h"
+#include "UI/Widget/Common/BBMTabEntryWidget.h"
+#include "UI/Widget/Common/BBMButtonTabEntryWidget.h"
+#include "UI/Widget/Title/BBMCharacterSelectWidget.h"
+#include "UI/Widget/Title/BBMCreditsWidget.h"
 #include "WorldUISubsystem.h"
 #include "ViewModel/WorldViewModelBase.h"
-#include "UI/ViewModel/BBMTitleViewModel.h"
-#include "UI/ViewModel/BBMSettingsViewModel.h"
-#include "UI/ViewModel/BBMComboBoxTextViewModel.h"
-#include "UI/ViewModel/BBMComboBoxTextEntryViewModel.h"
-#include "UI/Widget/BBMComboBoxTextEntryWidget.h"
-#include "UI/ViewModel/BBMCharacterSelectViewModel.h"
-#include "UI/ViewModel/BBMCreditsViewModel.h"
-#include "UI/ViewModel/BBMCreditEntryViewModel.h"
-#include "UI/ViewModel/BBMKeyMappingEntryViewModel.h"
-#include "UI/ViewModel/BBMKeyMappingCategoryEntryViewModel.h"
-#include "UI/ViewModel/BBMTabEntryViewModel.h"
-#include "UI/Widget/BBMKeyMappingEntryWidget.h"
-#include "UI/Widget/BBMKeyMappingCategoryEntryWidget.h"
-#include "UI/ViewModel/BBMTabViewModelBase.h"
+#include "UI/ViewModel/Title/BBMTitleViewModel.h"
+#include "UI/ViewModel/Settings/BBMSettingsViewModel.h"
+#include "UI/ViewModel/Common/BBMComboBoxTextViewModel.h"
+#include "UI/ViewModel/Common/BBMComboBoxTextEntryViewModel.h"
+#include "UI/Widget/Common/BBMComboBoxTextEntryWidget.h"
+#include "UI/ViewModel/Title/BBMCharacterSelectViewModel.h"
+#include "UI/ViewModel/Title/BBMCreditsViewModel.h"
+#include "UI/ViewModel/Title/BBMCreditEntryViewModel.h"
+#include "UI/ViewModel/Settings/BBMKeyMappingEntryViewModel.h"
+#include "UI/ViewModel/Settings/BBMKeyMappingCategoryEntryViewModel.h"
+#include "UI/ViewModel/Common/BBMTabEntryViewModel.h"
+#include "UI/Widget/Settings/BBMKeyMappingEntryWidget.h"
+#include "Internationalization/Internationalization.h"
+#include "Internationalization/Culture.h"
+#include "Tickable.h"
+#include "UI/Widget/Settings/BBMKeyMappingCategoryEntryWidget.h"
+#include "UI/ViewModel/Common/BBMTabViewModelBase.h"
 #include "InputMappingContext.h"
 #include "InputAction.h"
 #include "InputTriggers.h"
@@ -209,7 +214,7 @@ bool FBBMWorldWidgetViewModelInjectionTest::RunTest(const FString& Parameters)
 		AssignDefaultSubViewModels(TestWorld.World, DelayedTitleVM);
 		DelayedTitleVM->FinishInitialization();
 
-		// 위젯 연결 전 ViewModel->Open() 호출 시 논리 상태 및 OnOpen/OnFinishOpenAnim이 즉시 반영됨
+		// 위젯 연결 전 ViewModel->Open() 호출 시 논리 상태 및 OnStartOpening/OnFinishOpening이 즉시 반영됨
 		OpenedWidget->SetVisibility(ESlateVisibility::Collapsed);
 		DelayedTitleVM->Open();
 		TestTrue(TEXT("ViewModel Open 후 IsOpen은 true"), DelayedTitleVM->IsOpen());
@@ -367,19 +372,19 @@ bool FBBMTitleViewModelTransitionsTest::RunTest(const FString& Parameters)
 		++ShiningFinishCount;
 	});
 
-	// Open() 호출 시 OnFinishOpenAnim()에서 ShiningTransition->Execute(true) 호출 및 헤드리스 환경 안전 완료 검증
+	// Open() 호출 시 OnFinishOpening()에서 ShiningTransition->Execute(true) 호출 및 헤드리스 환경 안전 완료 검증
 	TitleVM->Open();
-	TestEqual(TEXT("Open() 시 OnFinishOpenAnim()에서 ShiningTransition 시작 호출이 발생해야 함"), ShiningStartCount, 1);
+	TestEqual(TEXT("Open() 시 OnFinishOpening()에서 ShiningTransition 시작 호출이 발생해야 함"), ShiningStartCount, 1);
 	TestEqual(TEXT("헤드리스 애니메이션 미설정 환경에서는 Shining 요청이 고착되지 않고 Idle로 정리되어야 함"), ShiningTransition->GetState(), ESingleAnimState::Idle);
 
-	// BlockingTransition 실행 후 Close() 시 OnClosed()에서 ShiningTransition 정리 검증
+	// BlockingTransition 실행 후 Close() 시 OnStartClosing()에서 ShiningTransition 정리 검증
 	BlockingTransition->Start();
 	TestEqual(TEXT("BlockingTransition Start 후 Started 상태"), BlockingTransition->GetState(), EDualAnimState::Started);
 
 	const int32 ShiningFinishCountBeforeClose = ShiningFinishCount;
 	TitleVM->Close();
 	TestEqual(TEXT("Close() 완료 후 ShiningTransition은 Idle 상태 유지"), ShiningTransition->GetState(), ESingleAnimState::Idle);
-	TestTrue(TEXT("OnClosed() 내 Execute(false)로 완료 통지가 추가 수행되어야 함"), ShiningFinishCount > ShiningFinishCountBeforeClose);
+	TestTrue(TEXT("OnStartClosing() 내 Execute(false)로 완료 통지가 추가 수행되어야 함"), ShiningFinishCount > ShiningFinishCountBeforeClose);
 
 	// 3-3. ViewModel 해제 시 핸들러 언바인딩 검증
 	TitleWidget->SetViewModelInstance(nullptr);
@@ -460,15 +465,15 @@ bool FBBMSettingsAndCreditsWidgetsTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("2번 탭 선택 요청 시 PreSelectedTabIndex == 0"), SettingsVM->GetPreSelectedTabIndex(), 0);
 	}
 
-	// 범용 UBBMTabEntryWidget 및 파생 UBBMSettingsTabEntryWidget 생성·상속·인터페이스 검증
+	// 범용 UBBMTabEntryWidget 및 파생 UBBMButtonTabEntryWidget 생성·상속·인터페이스 검증
 	UBBMTabEntryWidget* TabEntryWidget = CreateWidget<UBBMTabEntryWidget>(TestWorld.World, UBBMTabEntryWidget::StaticClass());
-	UBBMSettingsTabEntryWidget* SettingsTabEntryWidget = CreateWidget<UBBMSettingsTabEntryWidget>(TestWorld.World, UBBMSettingsTabEntryWidget::StaticClass());
+	UBBMButtonTabEntryWidget* ButtonTabEntryWidget = CreateWidget<UBBMButtonTabEntryWidget>(TestWorld.World, UBBMButtonTabEntryWidget::StaticClass());
 	TestNotNull(TEXT("UBBMTabEntryWidget 생성 성공"), TabEntryWidget);
-	TestNotNull(TEXT("UBBMSettingsTabEntryWidget 생성 성공"), SettingsTabEntryWidget);
-	if (SettingsTabEntryWidget != nullptr)
+	TestNotNull(TEXT("UBBMButtonTabEntryWidget 생성 성공"), ButtonTabEntryWidget);
+	if (ButtonTabEntryWidget != nullptr)
 	{
-		TestTrue(TEXT("UBBMSettingsTabEntryWidget는 UBBMTabEntryWidget에서 파생되어야 함"), SettingsTabEntryWidget->IsA<UBBMTabEntryWidget>());
-		TestTrue(TEXT("UBBMSettingsTabEntryWidget는 IUserObjectListEntry를 구현해야 함"), SettingsTabEntryWidget->Implements<UUserObjectListEntry>());
+		TestTrue(TEXT("UBBMButtonTabEntryWidget는 UBBMTabEntryWidget에서 파생되어야 함"), ButtonTabEntryWidget->IsA<UBBMTabEntryWidget>());
+		TestTrue(TEXT("UBBMButtonTabEntryWidget는 IUserObjectListEntry를 구현해야 함"), ButtonTabEntryWidget->Implements<UUserObjectListEntry>());
 	}
 
 	// EndViewModel() 호출 시 세팅 탭 엔트리 정리 확인
@@ -1377,11 +1382,11 @@ bool FBBMTitleViewModelBlockingPanelControlTest::RunTest(const FString& Paramete
 		})
 	);
 
-	// TitleVM 오픈 중단(bInterrupted=true) 시 OnFinishOpenAnim(true)가 ShiningTransition을 실행하지 않는지 검증
+	// TitleVM 오픈 중단(bInterrupted=true) 시 OnFinishOpening(true)가 ShiningTransition을 실행하지 않는지 검증
 	int32 TitleShiningStartCount = 0;
 	ShiningTransition->OnTransitionStartedNative.AddLambda([&TitleShiningStartCount](bool bWithAnim)
 	{
-		// OnClosed()의 정지 호출(Execute(false))은 제외하고 오픈 완료 루프 시작(Execute(true))만 집계
+		// OnStartClosing()의 정지 호출(Execute(false))은 제외하고 오픈 완료 루프 시작(Execute(true))만 집계
 		if (bWithAnim == true)
 		{
 			++TitleShiningStartCount;
@@ -1657,14 +1662,14 @@ bool FBBMTabViewModelTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-// 10. UBBMSettingsTabEntryWidget MainButtonName 캐싱, SetTabSelected 가시성/스타일 치환 및 OnRequestSelect 검증
+// 10. UBBMButtonTabEntryWidget MainButtonName 캐싱, SetTabSelected 가시성/스타일 치환 및 OnRequestSelect 검증
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
-	FBBMSettingsTabEntryWidgetTest,
-	"DIS.BBM.UI.SettingsTabEntryWidget",
+	FBBMButtonTabEntryWidgetTest,
+	"DIS.BBM.UI.ButtonTabEntryWidget",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter
 )
 
-bool FBBMSettingsTabEntryWidgetTest::RunTest(const FString& Parameters)
+bool FBBMButtonTabEntryWidgetTest::RunTest(const FString& Parameters)
 {
 	FBBMMVVMScopedTestWorld TestWorld;
 	TestTrue(TEXT("테스트 월드 유효 검증"), TestWorld.World != nullptr);
@@ -1699,8 +1704,8 @@ bool FBBMSettingsTabEntryWidgetTest::RunTest(const FString& Parameters)
 	{
 		AddExpectedMessagePlain(TEXT("MainButtonName이 NAME_None으로 설정되지 않음"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
 
-		UBBMSettingsTabEntryWidget* UnconfiguredWidget = NewObject<UBBMSettingsTabEntryWidget>(TestWorld.World);
-		TestNotNull(TEXT("미설정 SettingsTabEntryWidget 생성 성공"), UnconfiguredWidget);
+		UBBMButtonTabEntryWidget* UnconfiguredWidget = NewObject<UBBMButtonTabEntryWidget>(TestWorld.World);
+		TestNotNull(TEXT("미설정 ButtonTabEntryWidget 생성 성공"), UnconfiguredWidget);
 		if (UnconfiguredWidget != nullptr)
 		{
 			UnconfiguredWidget->SetPlayerContext(FLocalPlayerContext(TestPC));
@@ -1712,14 +1717,14 @@ bool FBBMSettingsTabEntryWidgetTest::RunTest(const FString& Parameters)
 	}
 
 	// 10-2. MainButtonName 지정 후 NativeOnInitialized에서 버튼·기본 스타일 캐싱 및 SetTabSelected 상태 전환 검증
-	UBBMSettingsTabEntryWidget* EntryWidget = NewObject<UBBMSettingsTabEntryWidget>(TestWorld.World);
-	TestNotNull(TEXT("SettingsTabEntryWidget 생성 성공"), EntryWidget);
+	UBBMButtonTabEntryWidget* EntryWidget = NewObject<UBBMButtonTabEntryWidget>(TestWorld.World);
+	TestNotNull(TEXT("ButtonTabEntryWidget 생성 성공"), EntryWidget);
 	if (EntryWidget == nullptr)
 	{
 		return false;
 	}
 
-	EntryWidget->WidgetTree = NewObject<UWidgetTree>(EntryWidget, TEXT("SettingsTabEntryWidgetTree"));
+	EntryWidget->WidgetTree = NewObject<UWidgetTree>(EntryWidget, TEXT("ButtonTabEntryWidgetTree"));
 	UButton* SelectButton = EntryWidget->WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("Button_Select"));
 	EntryWidget->WidgetTree->RootWidget = SelectButton;
 
@@ -1733,8 +1738,8 @@ bool FBBMSettingsTabEntryWidgetTest::RunTest(const FString& Parameters)
 	SelectedStyle.NormalForeground = FSlateColor(FLinearColor::Black);
 
 	// protected 프로퍼티(MainButtonName, SelectedButtonStyle)를 리플렉션으로 WBP 파생 설정과 동일하게 주입함
-	FNameProperty* MainButtonNameProp = FindFProperty<FNameProperty>(UBBMSettingsTabEntryWidget::StaticClass(), TEXT("MainButtonName"));
-	FStructProperty* SelectedStyleProp = FindFProperty<FStructProperty>(UBBMSettingsTabEntryWidget::StaticClass(), TEXT("SelectedButtonStyle"));
+	FNameProperty* MainButtonNameProp = FindFProperty<FNameProperty>(UBBMButtonTabEntryWidget::StaticClass(), TEXT("MainButtonName"));
+	FStructProperty* SelectedStyleProp = FindFProperty<FStructProperty>(UBBMButtonTabEntryWidget::StaticClass(), TEXT("SelectedButtonStyle"));
 	TestNotNull(TEXT("MainButtonName 프로퍼티 리플렉션 조회 성공"), MainButtonNameProp);
 	TestNotNull(TEXT("SelectedButtonStyle 프로퍼티 리플렉션 조회 성공"), SelectedStyleProp);
 	if (MainButtonNameProp == nullptr || SelectedStyleProp == nullptr)
@@ -2175,6 +2180,157 @@ bool FBBMCharacterSelectWidgetAndViewModelTest::RunTest(const FString& Parameter
 	CharacterSelectVM->ConditionalBeginDestroy();
 	TestEqual(TEXT("EndViewModel 후 TabCount == 0"), CharacterSelectVM->GetTabCount(), 0);
 	TestEqual(TEXT("EndViewModel 후 SelectedTabIndex == INDEX_NONE"), CharacterSelectVM->GetSelectedTabIndex(), INDEX_NONE);
+
+	return true;
+}
+
+// 타이틀 위젯의 LogoImageName 캐싱 및 언어 변경 훅 기반 L10N 로고 에셋 즉시 교체·동일 에셋 스킵 검증
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FBBMTitleWidgetLogoCultureTest,
+	"DIS.BBM.UI.TitleWidgetLogoCulture",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter
+)
+
+bool FBBMTitleWidgetLogoCultureTest::RunTest(const FString& Parameters)
+{
+	if (FInternationalization::IsAvailable() == false)
+	{
+		return false;
+	}
+
+	FInternationalization& I18n = FInternationalization::Get();
+	const FString OriginalCultureName = I18n.GetCurrentLanguage()->GetName();
+	ON_SCOPE_EXIT
+	{
+		FInternationalization::Get().SetCurrentLanguage(OriginalCultureName);
+	};
+
+	FBBMMVVMScopedTestWorld TestWorld;
+	if (TestWorld.World == nullptr)
+	{
+		return false;
+	}
+
+	APlayerController* TestPC = TestWorld.World->SpawnActor<APlayerController>();
+	TestNotNull(TEXT("테스트용 PlayerController 스폰 성공"), TestPC);
+	if (TestPC == nullptr)
+	{
+		return false;
+	}
+
+	ULocalPlayer* TestLocalPlayer = NewObject<ULocalPlayer>(GEngine);
+	TestNotNull(TEXT("테스트용 LocalPlayer 생성 성공"), TestLocalPlayer);
+	if (TestLocalPlayer == nullptr)
+	{
+		return false;
+	}
+
+	TestPC->SetPlayer(TestLocalPlayer);
+	ON_SCOPE_EXIT
+	{
+		TestPC->Player = nullptr;
+		TestLocalPlayer->PlayerController = nullptr;
+	};
+
+	// 1. 시작 언어를 ko-KR로 고정한 뒤 프로브 위젯 생성 및 NativeOnInitialized 실행
+	TestTrue(TEXT("초기 언어 ko-KR 설정 성공"), I18n.SetCurrentLanguage(TEXT("ko-KR")));
+
+	UBBMTitleWidgetTestProbe* TitleProbe = NewObject<UBBMTitleWidgetTestProbe>(TestWorld.World);
+	TestNotNull(TEXT("UBBMTitleWidgetTestProbe 생성 성공"), TitleProbe);
+	if (TitleProbe == nullptr)
+	{
+		return false;
+	}
+
+	TitleProbe->SetPlayerContext(FLocalPlayerContext(TestPC));
+	TitleProbe->Initialize();
+
+	TestTrue(TEXT("UBBMTitleWidget 기본 bListenCultureChanged는 true여야 함"), TitleProbe->IsListeningCultureChanged());
+	TestTrue(TEXT("UBBMTitleWidget 기본 bSyncCultureOnConstruct는 true여야 함"), TitleProbe->ShouldSyncCultureOnConstruct());
+
+	UImage* LogoImage = TitleProbe->GetTestLogoImage();
+	TestNotNull(TEXT("테스트 로고 UImage 생성 성공"), LogoImage);
+	if (LogoImage == nullptr)
+	{
+		return false;
+	}
+
+	UObject* InitialResource = LogoImage->GetBrush().GetResourceObject();
+	TestNotNull(TEXT("초기 소스 로고 에셋이 할당되어 있어야 함"), InitialResource);
+
+	// 2. 레이어 부착 + LayerRoot->TakeWidget()으로 NativeConstruct 실행 -> ko-KR L10N 로고로 즉시 동기화 검증
+	TestTrue(TEXT("TitleProbe 레이어 부착 성공"), TitleProbe->AddToLayer(EWorldWidgetZOrder::Base));
+	UWorldLayerRootWidget* LayerRoot = (TitleProbe->GetParent() != nullptr) ? TitleProbe->GetParent()->GetTypedOuter<UWorldLayerRootWidget>() : nullptr;
+	TestNotNull(TEXT("LayerRootWidget 조회 성공"), LayerRoot);
+	if (LayerRoot == nullptr)
+	{
+		return false;
+	}
+
+	TSharedPtr<SWidget> LayerRootSlate = LayerRoot->TakeWidget();
+	ON_SCOPE_EXIT
+	{
+		LayerRootSlate.Reset();
+	};
+
+	// SetBrushFromSoftTexture의 비동기 로드 콜백 완료를 동기 테스트에서 대기함
+	auto FlushSoftTextureStreaming = [&TestWorld]()
+	{
+		FlushAsyncLoading();
+		FTickableGameObject::TickObjects(TestWorld.World, LEVELTICK_All, false, 0.016f);
+	};
+
+	FlushSoftTextureStreaming();
+
+	TestEqual(TEXT("Construct 직후 bSyncCultureOnConstruct에 의해 OnCultureChanged가 1회 호출되어야 함"), TitleProbe->GetOnCultureChangedCount(), 1);
+	UObject* KoResource = LogoImage->GetBrush().GetResourceObject();
+	TestNotNull(TEXT("ko-KR 로고 리소스 유효"), KoResource);
+	if (KoResource != nullptr)
+	{
+		TestEqual(
+			TEXT("ko-KR 동기화 후 L10N/ko-KR 로고 에셋이 적용되어야 함"),
+			KoResource->GetPathName(),
+			FString(TEXT("/BBMGameFeatureCore/L10N/ko-KR/Asset/UI/Logo/T_Logo_Title_Main.T_Logo_Title_Main"))
+		);
+	}
+
+	// 3. 동일 언어/동일 에셋 재호출 시 브러시 객체 불변(스킵) 검증
+	TitleProbe->InvokeOnCultureChangedForTest(TEXT("ko-KR"));
+	FlushSoftTextureStreaming();
+	TestEqual(TEXT("동일 에셋 사용 중 재호출 시 동일 리소스 포인터를 유지해야 함"), LogoImage->GetBrush().GetResourceObject(), KoResource);
+
+	// 4. 런타임 언어 변경(ko-KR -> en -> ko-KR) 시 로고 에셋 즉시 교체 검증
+	TestTrue(TEXT("런타임 언어 en 전환 성공"), I18n.SetCurrentLanguage(TEXT("en")));
+	FlushSoftTextureStreaming();
+	TestEqual(TEXT("en 전환 시 OnCultureChanged 누적 호출 횟수는 3이어야 함"), TitleProbe->GetOnCultureChangedCount(), 3);
+	UObject* EnResource = LogoImage->GetBrush().GetResourceObject();
+	TestNotNull(TEXT("en 로고 리소스 유효"), EnResource);
+	if (EnResource != nullptr)
+	{
+		TestEqual(
+			TEXT("en 전환 후 L10N/en 로고 에셋이 즉시 적용되어야 함"),
+			EnResource->GetPathName(),
+			FString(TEXT("/BBMGameFeatureCore/L10N/en/Asset/UI/Logo/T_Logo_Title_Main.T_Logo_Title_Main"))
+		);
+		TestTrue(TEXT("en 로고 리소스는 ko-KR 로고 리소스와 달라야 함"), EnResource != KoResource);
+	}
+
+	TestTrue(TEXT("런타임 언어 ko-KR 복귀 전환 성공"), I18n.SetCurrentLanguage(TEXT("ko-KR")));
+	FlushSoftTextureStreaming();
+	TestEqual(TEXT("ko-KR 복귀 후 기존 ko-KR 로고 리소스로 재적용되어야 함"), LogoImage->GetBrush().GetResourceObject(), KoResource);
+
+	TitleProbe->RemoveFromParent();
+
+	// 5. 미존재 LogoImageName 지정 시 경고 로그 및 크래시 없는 방어 동작 검증
+	AddExpectedMessagePlain(TEXT("LogoImageName(NonExistentLogoImage)에 해당하는 UImage를 찾을 수 없음"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
+	UBBMTitleWidgetMissingLogoTestProbe* MissingProbe = NewObject<UBBMTitleWidgetMissingLogoTestProbe>(TestWorld.World);
+	TestNotNull(TEXT("MissingLogoTestProbe 생성 성공"), MissingProbe);
+	if (MissingProbe != nullptr)
+	{
+		MissingProbe->SetPlayerContext(FLocalPlayerContext(TestPC));
+		MissingProbe->Initialize();
+		MissingProbe->InvokeOnCultureChangedForTest(TEXT("en"));
+	}
 
 	return true;
 }

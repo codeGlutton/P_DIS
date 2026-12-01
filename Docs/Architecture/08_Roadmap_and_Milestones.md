@@ -20,16 +20,17 @@
 - [ ] `UBBMCombatSimulator` 큐 분배기 구현 (캐릭터 미분류 데이터 → 6대 큐 분배 및 주인공-적 정렬).
 - [ ] 단위 테스트: 6대 큐 정렬 검증, 사망자 큐 스킵 검증, 조기 종료 플러시 검증.
 
-## 마일스톤 2: 턴 라이프사이클 및 8초 준비 상태 머신
-- [ ] `ABBMGameModeBase` 8초 타이머 및 턴 루프 구현.
-- [ ] 준비 단계 8초 만료 시 드래그 강제 스냅 롤백 연동.
-- [ ] 하단 듀얼 프리뷰 위젯과의 실시간 동기화.
+## 마일스톤 2: 턴 라이프사이클 및 전략 준비·리롤 상태 머신
+- [x] `UBBMInventoryComponent` 사용 무기 분리 보관(`UsedItemStorage`), 전투 시작 배치 스냅샷(`CaptureInitialItemPlacements`), 리롤/전투 승리 시 초기 위치 복귀(`RestoreUsedItemsAndInventoryToInitialPositions`), `ABBMPlayerMerchantBase` 소모품 1스택 차감·무기 이관, `UBBMCombatManagerSubsystem::ExecuteRerollTurn` 구현 완료.
+- [ ] `ABBMGameModeBase` 무제한 전략 준비 및 `턴 시작` / `리롤(1턴 휴식)` 턴 루프(GameMode/WBP UI 연동) 구현.
+- [ ] 하단 4비트 듀얼 프리뷰 위젯과의 실시간 동기화.
 
-## 마일스톤 3: 8비트 전투 시뮬레이션 및 교전 해결기
+## 마일스톤 3: 4비트 전투 시뮬레이션 및 교전 해결기
 - [ ] 6대 페이즈 순차 실행기 (이동 → 선버프 → 방어 → 데미지 → 후버프 → 후이동).
 - [ ] 패링(0 피해) / 가드(방어도 차감) / 직격 판정기.
 - [ ] 턴 종료 독/화상 상태이상 틱 및 스택 차감기.
 
-## 마일스톤 4: 4분할 비주얼 연출 및 오디오 동기화
-- [ ] 1비트 4등분(각 125ms) 서브비트 윈도우 기반 애니메이션 디스패처.
-- [ ] 상단 4-Tile 리듬 트랙 점등 및 120 BPM 메트로놈 사운드 연동.
+## 마일스톤 4: 4분할 비주얼 연출 및 3D 8타일 바닥 점등 동기화
+- [x] `UBBMGlobalSettings` 비트·전장 설정(`MaxBeatsPerTurn`, `BeatDurationSeconds`, `ArenaTilesPerBeatMultiplier`, `CenterReservedTileCount`) 및 `ABBM1DTileMapActor` 중앙 포함 통합 타일·`LitOverlayColor`/`UnlitOverlayColor` 동적 머티리얼 파라미터·`CustomData[0]` 우→좌 누적 점등(`SetBeatLitProgress`/`ClearAllLitTiles`) 구현.
+- [x] `UBBMCombatManagerSubsystem` 1비트 4등분(`GetVisualWindowDurationSeconds()`, 기본 2초/4 = 500ms) 서브비트 윈도우 기반 타이머 재생기(`StartTurnVisualPlayback`/`StopTurnVisualPlayback`) 및 타일 점등·일괄 소등 자동 연동 구현.
+- [ ] 전투 HUD WBP UI 및 서브비트 애니메이션·사운드 블루프린트 바인딩.

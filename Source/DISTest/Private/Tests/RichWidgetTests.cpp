@@ -5,6 +5,7 @@
 #include "Blueprint/WidgetTree.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateNoResource.h"
+#include "Components/RichCheckBox.h"
 #include "Components/RichComboBoxKey.h"
 #include "Components/RichHorizontalBox.h"
 #include "Components/RichInputKeySelector.h"
@@ -32,13 +33,14 @@
 #include "Types/RichComboBoxTypes.h"
 #include "Types/RichScrollBarTypes.h"
 #include "Types/RichSliderTypes.h"
-#include "UI/ViewModel/BBMTabEntryViewModel.h"
-#include "UI/Widget/BBMCreditEntryWidget.h"
+#include "UI/ViewModel/Common/BBMTabEntryViewModel.h"
+#include "UI/Widget/Title/BBMCreditEntryWidget.h"
 #include "UObject/Package.h"
 #include "UObject/UObjectGlobals.h"
 #include "View/MVVMView.h"
 #include "View/MVVMViewClass.h"
 #include "WidgetBlueprint.h"
+#include "Widgets/Input/SCheckBox.h"
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/SRichHorizontalBox.h"
 #include "Widgets/SRichListView.h"
@@ -1327,6 +1329,127 @@ bool FRichInputKeySelectorTwoWayTest::RunTest(const FString& Parameters)
 
 	KeySelector->RemoveFieldValueChangedDelegate(URichInputKeySelector::FFieldNotificationClassDescriptor::SelectedKey, SelectedKeyNotifyHandle);
 	static_cast<UVisual*>(KeySelector)->ReleaseSlateResources(true);
+
+	return true;
+}
+
+/**
+ * 8. URichCheckBox Slate 선 갱신·FieldNotify 후 발송 및 TwoWay 구값 역읽기 방지 검증 테스트
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FRichCheckBoxTwoWayTest,
+	"DIS.ExtensionWidget.RichCheckBox.TwoWayAndEvents",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter
+)
+
+bool FRichCheckBoxTwoWayTest::RunTest(const FString& Parameters)
+{
+	FExtensionWidgetTestWorldScope WorldScope;
+	TestNotNull(TEXT("Test world valid for URichCheckBox"), WorldScope.World);
+	if (WorldScope.World == nullptr)
+	{
+		return false;
+	}
+
+	UUserWidget* HostWidget = CreateWidget<UBBMCreditEntryWidget>(WorldScope.World);
+	TestNotNull(TEXT("Host widget created for URichCheckBox"), HostWidget);
+	if (HostWidget == nullptr || HostWidget->WidgetTree == nullptr)
+	{
+		return false;
+	}
+
+	URichCheckBox* RichCheckBox = HostWidget->WidgetTree->ConstructWidget<URichCheckBox>(URichCheckBox::StaticClass());
+	TestNotNull(TEXT("URichCheckBox constructed"), RichCheckBox);
+	if (RichCheckBox == nullptr)
+	{
+		return false;
+	}
+	HostWidget->WidgetTree->RootWidget = RichCheckBox;
+
+	URichWidgetTestDelegateHelper* DelegateHelper = NewObject<URichWidgetTestDelegateHelper>(HostWidget);
+	TestNotNull(TEXT("Delegate helper constructed for URichCheckBox"), DelegateHelper);
+	if (DelegateHelper == nullptr)
+	{
+		return false;
+	}
+	RichCheckBox->OnCheckStateChanged.AddDynamic(DelegateHelper, &URichWidgetTestDelegateHelper::HandleCheckStateChanged);
+
+	// 1. 기본값·슬롯·Pre-Slate CheckedState가 TakeWidget() 직후 즉시 Slate에 반영되는지 검증
+	TestEqual(TEXT("Default CheckedState is Unchecked"), RichCheckBox->GetCheckedState(), ECheckBoxState::Unchecked);
+	TestFalse(TEXT("Default IsChecked is false"), RichCheckBox->IsChecked());
+	TestTrue(TEXT("Default IsFocusable is true"), RichCheckBox->GetIsFocusable());
+
+	USpacer* ChildSpacer = HostWidget->WidgetTree->ConstructWidget<USpacer>(USpacer::StaticClass());
+	RichCheckBox->AddChild(ChildSpacer);
+	RichCheckBox->SetCheckedState(ECheckBoxState::Checked);
+
+	const TSharedRef<SCheckBox> SlateCheckBox = StaticCastSharedRef<SCheckBox>(RichCheckBox->TakeWidget());
+	TestEqual(TEXT("Slate CheckBox reflects Checked immediately after TakeWidget"), SlateCheckBox->GetCheckedState(), ECheckBoxState::Checked);
+	TestEqual(TEXT("GetCheckedState returns Checked immediately after TakeWidget"), RichCheckBox->GetCheckedState(), ECheckBoxState::Checked);
+
+	// 2. Slate 생성 후 TwoWay 동기화 시 콜백 내부에서 GetCheckedState()가 구값이 아닌 신값을 반환하는지 검증
+	ECheckBoxState SimulatedVMState = ECheckBoxState::Checked;
+	int32 FieldNotifyCount = 0;
+	int32 ReverseTwoWayCount = 0;
+	ECheckBoxState LastNotifiedState = ECheckBoxState::Undetermined;
+
+	const FDelegateHandle CheckedStateNotifyHandle = RichCheckBox->AddFieldValueChangedDelegate(
+		URichCheckBox::FFieldNotificationClassDescriptor::CheckedState,
+		INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateLambda([RichCheckBox, &SimulatedVMState, &FieldNotifyCount, &ReverseTwoWayCount, &LastNotifiedState](UObject* /*InObj*/, UE::FieldNotification::FFieldId /*InId*/)
+		{
+			++FieldNotifyCount;
+			// 콜백 실행 시점에 이미 Slate(MyCheckbox)가 신값으로 갱신되어 있어야 함 (엔진 UCheckBox 구값 역읽기 결함 부재 검증)
+			LastNotifiedState = RichCheckBox->GetCheckedState();
+			if (ReverseTwoWayCount < 8 && SimulatedVMState != LastNotifiedState)
+			{
+				++ReverseTwoWayCount;
+				SimulatedVMState = LastNotifiedState;
+				RichCheckBox->SetCheckedState(SimulatedVMState);
+			}
+		})
+	);
+
+	// Checked -> Unchecked
+	SimulatedVMState = ECheckBoxState::Unchecked;
+	RichCheckBox->SetCheckedState(SimulatedVMState);
+	TestEqual(TEXT("SetCheckedState(Unchecked) notifies once"), FieldNotifyCount, 1);
+	TestEqual(TEXT("GetCheckedState inside FieldNotify already equals Unchecked"), LastNotifiedState, ECheckBoxState::Unchecked);
+	TestEqual(TEXT("Simulated TwoWay VM kept Unchecked without rollback"), SimulatedVMState, ECheckBoxState::Unchecked);
+	TestEqual(TEXT("No recursive re-entry occurred on Unchecked transition"), ReverseTwoWayCount, 0);
+
+	// SetIsChecked(true) -> Checked
+	SimulatedVMState = ECheckBoxState::Checked;
+	RichCheckBox->SetIsChecked(true);
+	TestEqual(TEXT("SetIsChecked(true) notifies once"), FieldNotifyCount, 2);
+	TestEqual(TEXT("GetCheckedState inside FieldNotify already equals Checked"), LastNotifiedState, ECheckBoxState::Checked);
+	TestTrue(TEXT("IsChecked is true after SetIsChecked(true)"), RichCheckBox->IsChecked());
+	TestEqual(TEXT("No recursive re-entry occurred on SetIsChecked(true)"), ReverseTwoWayCount, 0);
+
+	// Checked -> Undetermined
+	SimulatedVMState = ECheckBoxState::Undetermined;
+	RichCheckBox->SetCheckedState(SimulatedVMState);
+	TestEqual(TEXT("SetCheckedState(Undetermined) notifies once"), FieldNotifyCount, 3);
+	TestEqual(TEXT("GetCheckedState inside FieldNotify already equals Undetermined"), LastNotifiedState, ECheckBoxState::Undetermined);
+	TestEqual(TEXT("No recursive re-entry occurred on Undetermined transition"), ReverseTwoWayCount, 0);
+
+	// 3. 동일 상태 재대입 및 SynchronizeProperties에서 중복 FieldNotify 차단, 프로그램적 호출에서 OnCheckStateChanged 미발생 검증
+	RichCheckBox->SetCheckedState(ECheckBoxState::Undetermined);
+	RichCheckBox->SynchronizeProperties();
+	TestEqual(TEXT("Same state and SynchronizeProperties do not emit extra FieldNotify"), FieldNotifyCount, 3);
+	TestEqual(TEXT("Programmatic SetCheckedState does not emit OnCheckStateChanged"), DelegateHelper->CheckStateChangedCallCount, 0);
+
+	// 4. Slate 사용자 토글 입력(SpaceBar) 시 OnCheckStateChanged, FieldNotify 및 TwoWay 역전파 동작 검증
+	const FKeyEvent SpaceKeyEvent(EKeys::SpaceBar, FModifierKeysState(), 0, false, 0, 0);
+	SlateCheckBox->OnKeyDown(FGeometry(), SpaceKeyEvent);
+	SlateCheckBox->OnKeyUp(FGeometry(), SpaceKeyEvent);
+	TestEqual(TEXT("User SpaceBar toggle from Undetermined sets Unchecked"), RichCheckBox->GetCheckedState(), ECheckBoxState::Unchecked);
+	TestEqual(TEXT("User toggle increments FieldNotify"), FieldNotifyCount, 4);
+	TestEqual(TEXT("User toggle propagates to simulated TwoWay VM"), SimulatedVMState, ECheckBoxState::Unchecked);
+	TestEqual(TEXT("User toggle fires OnCheckStateChanged once"), DelegateHelper->CheckStateChangedCallCount, 1);
+	TestFalse(TEXT("OnCheckStateChanged passed false for Unchecked"), DelegateHelper->bLastCheckedState);
+
+	RichCheckBox->RemoveFieldValueChangedDelegate(URichCheckBox::FFieldNotificationClassDescriptor::CheckedState, CheckedStateNotifyHandle);
+	static_cast<UVisual*>(RichCheckBox)->ReleaseSlateResources(true);
 
 	return true;
 }

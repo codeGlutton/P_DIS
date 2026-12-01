@@ -12,6 +12,10 @@
 #include "UI/BBMUITypes.h"
 #include "BBMGameModeBase.generated.h"
 
+/* 독립 전방 선언 */
+class UBBMGameDataSubsystem;
+class UBBMSaveIndicatorViewModel;
+
 /**
  * BBM 기본 게임모드 베이스 클래스
  * 기본 카메라 폰 및 플레이어 컨트롤러를 구성하고, 월드 위젯 서브시스템과 연동하여
@@ -29,6 +33,7 @@ public:
 	/* AActor 라이프사이클 오버라이드 */
 public:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	/* 위젯 자동 생성 헬퍼 */
 public:
@@ -57,9 +62,42 @@ protected:
 	 */
 	virtual void PostInitializeLevelSpecificGameMode();
 
+	/* 세이브 인디케이터 연동 헬퍼 */
+private:
+	/**
+	 * 월드 UI 서브시스템에서 SaveIndicator 뷰모델을 조회·초기화하고 게임 데이터 저장 대리자를 바인딩함
+	 */
+	void BindSaveIndicatorDelegates(UBBMSaveIndicatorViewModel* SaveIndicatorVM);
+	void UnbindSaveIndicatorDelegates();
+
+	/**
+	 * 월드 UI 서브시스템에서 SaveIndicator 뷰모델 인스턴스를 조회함
+	 * @return 등록된 세이브 인디케이터 뷰모델 (미등록 시 nullptr)
+	 */
+	UBBMSaveIndicatorViewModel* GetSaveIndicatorViewModel() const;
+
+	/**
+	 * 게임 데이터 저장 시작 시 세이브 인디케이터 오픈 애니메이션을 실행함
+	 */
+	void HandleSaveStarted();
+
+	/**
+	 * 게임 데이터 저장 완료 시 세이브 인디케이터 클로즈 애니메이션을 실행함
+	 * @param bInSuccess 저장 성공 여부
+	 */
+	void HandleSaveCompleted(bool bInSuccess);
+
 	/* 설정 프로퍼티 */
 protected:
 	/* 해당 게임모드가 적용된 레벨 진입 시 월드 UI 서브시스템에 자동 등록/생성할 UI 목록 */
 	UPROPERTY(Category = "BBM|UI", EditDefaultsOnly, BlueprintReadOnly)
 	TArray<FBBMWorldUIConfig> AutoCreateUIs;
+
+	/* 내부 런타임 상태 */
+private:
+	/* OnSaveStartedNative 바인딩 핸들 */
+	FDelegateHandle SaveStartedHandle;
+
+	/* OnSaveCompletedNative 바인딩 핸들 */
+	FDelegateHandle SaveCompletedHandle;
 };

@@ -7,18 +7,26 @@
 #include "UI/BBMUITypes.h"
 #include "Widget/WorldLayerRootWidget.h"
 #include "Widget/WorldUserWidgetBase.h"
-#include "UI/Widget/BBMLoadingWidget.h"
-#include "UI/Widget/BBMSaveWidget.h"
+#include "WorldWidgetTestHelpers.h"
+#include "UI/Widget/Common/BBMLoadingWidget.h"
+#include "UI/Widget/Common/BBMSaveIndicatorWidget.h"
+#include "UI/ViewModel/Common/BBMSaveIndicatorViewModel.h"
+#include "Save/BBMGameDataSubsystem.h"
 #include "WorldUISubsystem.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "ViewModel/WorldViewModelBase.h"
+#include "ViewModel/WorldHoldViewModelBase.h"
 #include "ViewModel/SingleAnimTransition.h"
 #include "ViewModel/DualAnimTransition.h"
-#include "UI/ViewModel/BBMTitleViewModel.h"
-#include "UI/ViewModel/BBMSettingsViewModel.h"
-#include "UI/ViewModel/BBMCharacterSelectViewModel.h"
-#include "UI/ViewModel/BBMCreditsViewModel.h"
+#include "GameFramework/WorldSettings.h"
+#include "GameFramework/PlayerState.h"
+#include "Containers/Ticker.h"
+#include "TimerManager.h"
+#include "UI/ViewModel/Title/BBMTitleViewModel.h"
+#include "UI/ViewModel/Settings/BBMSettingsViewModel.h"
+#include "UI/ViewModel/Title/BBMCharacterSelectViewModel.h"
+#include "UI/ViewModel/Title/BBMCreditsViewModel.h"
 #include "Level/BBMGameModeBase.h"
 #include "Level/BBMTitleGameMode.h"
 #include "Level/BBMStageGameMode.h"
@@ -32,6 +40,8 @@
 #include "Blueprint/WidgetBlueprintGeneratedClass.h"
 #include "MovieScene.h"
 #include "UObject/StrongObjectPtr.h"
+#include "Internationalization/Internationalization.h"
+#include "Internationalization/Culture.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -55,6 +65,23 @@ namespace
 		TitleVM->SetSettingsViewModel(SettingsVM);
 		TitleVM->SetCharacterSelectViewModel(CharacterSelectVM);
 		TitleVM->SetCreditsViewModel(CreditsVM);
+	}
+
+	/**
+	 * 테스트 월드에서 GFrameCounter를 증가시키며 지정 프레임 수만큼 틱(TimerManager 포함)을 진행하는 헬퍼
+	 */
+	void TickTestWorldFrames(UWorld* InWorld, int32 InFrameCount, float InDeltaSeconds)
+	{
+		if (InWorld == nullptr || InFrameCount <= 0)
+		{
+			return;
+		}
+
+		for (int32 FrameIndex = 0; FrameIndex < InFrameCount; ++FrameIndex)
+		{
+			++GFrameCounter;
+			InWorld->Tick(LEVELTICK_All, InDeltaSeconds);
+		}
 	}
 }
 
@@ -1416,17 +1443,17 @@ bool FBBMWorldUILayerManagementTest::RunTest(const FString& Parameters)
 
 		TestEqual(TEXT("총 8개의 독립 레이어 캔버스가 확인되어야 함"), DistinctLayerCanvases.Num(), ExpectedLayers.Num());
 
-		// 로딩 위젯과 세이브 위젯의 기본 레이어 및 수명 주기 정책 검증
+		// 로딩 위젯과 세이브 인디케이터 위젯의 기본 레이어 및 수명 주기 정책 검증
 		UBBMLoadingWidget* LoadingWidget = CreateWidget<UBBMLoadingWidget>(ProbeWorld.World, UBBMLoadingWidget::StaticClass());
-		UBBMSaveWidget* SaveWidget = CreateWidget<UBBMSaveWidget>(ProbeWorld.World, UBBMSaveWidget::StaticClass());
+		UBBMSaveIndicatorWidget* SaveIndicatorWidget = CreateWidget<UBBMSaveIndicatorWidget>(ProbeWorld.World, UBBMSaveIndicatorWidget::StaticClass());
 		TestNotNull(TEXT("UBBMLoadingWidget 생성 성공"), LoadingWidget);
-		TestNotNull(TEXT("UBBMSaveWidget 생성 성공"), SaveWidget);
-		if (LoadingWidget != nullptr && SaveWidget != nullptr)
+		TestNotNull(TEXT("UBBMSaveIndicatorWidget 생성 성공"), SaveIndicatorWidget);
+		if (LoadingWidget != nullptr && SaveIndicatorWidget != nullptr)
 		{
 			TestEqual(TEXT("LoadingWidget 수명 주기 정책은 PersistentViewport여야 함"), LoadingWidget->GetLifecyclePolicy(), EWorldWidgetLifecyclePolicy::PersistentViewport);
 			TestEqual(TEXT("LoadingWidget 기본 ZOrder는 FadeLoading이어야 함"), LoadingWidget->GetDefaultZOrderLayer(), EWorldWidgetZOrder::FadeLoading);
-			TestEqual(TEXT("SaveWidget 수명 주기 정책은 PersistentViewport여야 함"), SaveWidget->GetLifecyclePolicy(), EWorldWidgetLifecyclePolicy::PersistentViewport);
-			TestEqual(TEXT("SaveWidget 기본 ZOrder는 OverlayNotification이어야 함"), SaveWidget->GetDefaultZOrderLayer(), EWorldWidgetZOrder::OverlayNotification);
+			TestEqual(TEXT("SaveIndicatorWidget 수명 주기 정책은 PersistentViewport여야 함"), SaveIndicatorWidget->GetLifecyclePolicy(), EWorldWidgetLifecyclePolicy::PersistentViewport);
+			TestEqual(TEXT("SaveIndicatorWidget 기본 ZOrder는 OverlayNotification이어야 함"), SaveIndicatorWidget->GetDefaultZOrderLayer(), EWorldWidgetZOrder::OverlayNotification);
 		}
 	}
 
@@ -1546,6 +1573,452 @@ bool FBBMWorldUILayerManagementTest::RunTest(const FString& Parameters)
 	if (OrphanWidget != nullptr)
 	{
 		TestFalse(TEXT("서브시스템 없는 환경에서 AddToLayer는 false를 반환해야 함"), OrphanWidget->AddToLayer(EWorldWidgetZOrder::Base));
+	}
+
+	return true;
+}
+
+// 9. UWorldUserWidgetBase 언어(Culture) 변경 알림 opt-in, NativeConstruct/NativeDestruct 바인딩·해제 및 초기 동기화 검증
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FBBMUserWidgetCultureChangedHookTest,
+	"DIS.BBM.WorldWidget.CultureChangedHook",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter
+)
+
+bool FBBMUserWidgetCultureChangedHookTest::RunTest(const FString& Parameters)
+{
+	if (FInternationalization::IsAvailable() == false)
+	{
+		return false;
+	}
+
+	FInternationalization& I18n = FInternationalization::Get();
+	const FString OriginalCultureName = I18n.GetCurrentLanguage()->GetName();
+	ON_SCOPE_EXIT
+	{
+		FInternationalization::Get().SetCurrentLanguage(OriginalCultureName);
+	};
+
+	FBBMWidgetScopedTestWorld TestWorld;
+	TestTrue(TEXT("테스트 월드가 유효해야 함"), TestWorld.World != nullptr);
+	if (TestWorld.World == nullptr)
+	{
+		return false;
+	}
+
+	// 시작 기준 언어를 ko-KR로 통일하여 en <-> ko-KR 전환 경계를 결정적으로 검증
+	TestTrue(TEXT("초기 테스트 언어 ko-KR 설정 성공"), I18n.SetCurrentLanguage(TEXT("ko-KR")));
+
+	// 1. 기본값(bListenCultureChanged == false) 비활성 검증
+	UWorldUserWidgetCultureTestProbe* OptOutWidget = CreateWidget<UWorldUserWidgetCultureTestProbe>(TestWorld.World, UWorldUserWidgetCultureTestProbe::StaticClass());
+	TestNotNull(TEXT("OptOut 테스트 위젯 생성 성공"), OptOutWidget);
+	if (OptOutWidget == nullptr)
+	{
+		return false;
+	}
+
+	TestFalse(TEXT("기본 bListenCultureChanged는 false여야 함"), OptOutWidget->IsListeningCultureChanged());
+	TestFalse(TEXT("기본 bSyncCultureOnConstruct는 false여야 함"), OptOutWidget->ShouldSyncCultureOnConstruct());
+	TestTrue(TEXT("OptOut 위젯 레이어 부착 성공"), OptOutWidget->AddToLayer(EWorldWidgetZOrder::Base));
+
+	// 헤드리스 테스트 월드에서는 Viewport가 없어 LayerRoot Slate 트리가 자동 생성되지 않으므로 TakeWidget()으로 SObjectWidget(NativeConstruct/NativeDestruct) 수명 주기 활성화
+	UWorldLayerRootWidget* LayerRoot = (OptOutWidget->GetParent() != nullptr) ? OptOutWidget->GetParent()->GetTypedOuter<UWorldLayerRootWidget>() : nullptr;
+	TestNotNull(TEXT("LayerRootWidget 조회 성공"), LayerRoot);
+	if (LayerRoot == nullptr)
+	{
+		return false;
+	}
+
+	TSharedPtr<SWidget> LayerRootSlate = LayerRoot->TakeWidget();
+	ON_SCOPE_EXIT
+	{
+		LayerRootSlate.Reset();
+	};
+
+	TestEqual(TEXT("OptOut 위젯은 Construct 시 0회 호출이어야 함"), OptOutWidget->GetCultureChangedCallCount(), 0);
+
+	TestTrue(TEXT("언어 en 전환 성공"), I18n.SetCurrentLanguage(TEXT("en")));
+	TestEqual(TEXT("OptOut 위젯은 언어 변경 시에도 0회 호출이어야 함"), OptOutWidget->GetCultureChangedCallCount(), 0);
+	OptOutWidget->RemoveFromParent();
+
+	// 2. bListenCultureChanged == true, bSyncCultureOnConstruct == false (변경 시에만 수신 + Destruct 해제 + 재부착 중복 방지)
+	UWorldUserWidgetCultureTestProbe* ListenOnlyWidget = CreateWidget<UWorldUserWidgetCultureTestProbe>(TestWorld.World, UWorldUserWidgetCultureTestProbe::StaticClass());
+	TestNotNull(TEXT("ListenOnly 테스트 위젯 생성 성공"), ListenOnlyWidget);
+	if (ListenOnlyWidget == nullptr)
+	{
+		return false;
+	}
+
+	ListenOnlyWidget->SetCultureHookOptionsForTest(true, false);
+	TestTrue(TEXT("IsListeningCultureChanged는 true여야 함"), ListenOnlyWidget->IsListeningCultureChanged());
+	TestFalse(TEXT("ShouldSyncCultureOnConstruct는 false여야 함"), ListenOnlyWidget->ShouldSyncCultureOnConstruct());
+
+	// NativeConstruct 이전 언어 변경은 미수신
+	TestTrue(TEXT("언어 ko-KR 전환 성공"), I18n.SetCurrentLanguage(TEXT("ko-KR")));
+	TestEqual(TEXT("NativeConstruct 이전 언어 변경은 수신하지 않아야 함"), ListenOnlyWidget->GetCultureChangedCallCount(), 0);
+
+	// NativeConstruct 시 초기 호출 없이 바인딩만 수행
+	TestTrue(TEXT("ListenOnly 위젯 레이어 부착 성공"), ListenOnlyWidget->AddToLayer(EWorldWidgetZOrder::Base));
+	TestEqual(TEXT("bSyncCultureOnConstruct == false 시 NativeConstruct 직후 호출 횟수는 0이어야 함"), ListenOnlyWidget->GetCultureChangedCallCount(), 0);
+
+	TestTrue(TEXT("부착 상태에서 en 전환 성공"), I18n.SetCurrentLanguage(TEXT("en")));
+	TestEqual(TEXT("부착 상태에서 언어 변경 시 1회 호출되어야 함"), ListenOnlyWidget->GetCultureChangedCallCount(), 1);
+	if (ListenOnlyWidget->GetReceivedCultures().IsValidIndex(0) == true)
+	{
+		TestEqual(TEXT("전달된 언어 코드는 en이어야 함"), ListenOnlyWidget->GetReceivedCultures()[0], FString(TEXT("en")));
+	}
+
+	// NativeDestruct 이후 언어 변경은 미수신
+	ListenOnlyWidget->RemoveFromParent();
+	TestTrue(TEXT("분리 상태에서 ko-KR 전환 성공"), I18n.SetCurrentLanguage(TEXT("ko-KR")));
+	TestEqual(TEXT("NativeDestruct 이후에는 추가 호출되지 않아야 함"), ListenOnlyWidget->GetCultureChangedCallCount(), 1);
+
+	// 재부착(NativeConstruct 재실행) 시 중복 바인딩 없이 1회만 수신
+	ListenOnlyWidget->ResetCultureTracking();
+	TestTrue(TEXT("ListenOnly 위젯 재부착 성공"), ListenOnlyWidget->AddToLayer(EWorldWidgetZOrder::Base));
+	TestEqual(TEXT("재부착 직후 호출 횟수는 0이어야 함"), ListenOnlyWidget->GetCultureChangedCallCount(), 0);
+
+	TestTrue(TEXT("재부착 상태에서 en 전환 성공"), I18n.SetCurrentLanguage(TEXT("en")));
+	TestEqual(TEXT("재부착 후 언어 변경 시 중복 없이 정확히 1회만 호출되어야 함"), ListenOnlyWidget->GetCultureChangedCallCount(), 1);
+	ListenOnlyWidget->RemoveFromParent();
+
+	// 3. bListenCultureChanged == true, bSyncCultureOnConstruct == true (Construct 시 즉시 초기 동기화 + 분리 중 변경 후 재부착 시 재동기화)
+	UWorldUserWidgetCultureTestProbe* SyncOnConstructWidget = CreateWidget<UWorldUserWidgetCultureTestProbe>(TestWorld.World, UWorldUserWidgetCultureTestProbe::StaticClass());
+	TestNotNull(TEXT("SyncOnConstruct 테스트 위젯 생성 성공"), SyncOnConstructWidget);
+	if (SyncOnConstructWidget == nullptr)
+	{
+		return false;
+	}
+
+	SyncOnConstructWidget->SetCultureHookOptionsForTest(true, true);
+	TestTrue(TEXT("ShouldSyncCultureOnConstruct는 true여야 함"), SyncOnConstructWidget->ShouldSyncCultureOnConstruct());
+
+	// 생성 후 부착 전 언어 변경 시에도 미수신 상태 유지
+	TestTrue(TEXT("부착 전 ko-KR 전환 성공"), I18n.SetCurrentLanguage(TEXT("ko-KR")));
+	TestEqual(TEXT("부착 전에는 아직 미호출이어야 함"), SyncOnConstructWidget->GetCultureChangedCallCount(), 0);
+
+	// 최초 NativeConstruct 시 현재 언어(ko-KR)로 즉시 1회 동기화
+	TestTrue(TEXT("SyncOnConstruct 위젯 레이어 부착 성공"), SyncOnConstructWidget->AddToLayer(EWorldWidgetZOrder::Base));
+	TestEqual(TEXT("bSyncCultureOnConstruct == true 시 NativeConstruct 직후 1회 즉시 호출되어야 함"), SyncOnConstructWidget->GetCultureChangedCallCount(), 1);
+	if (SyncOnConstructWidget->GetReceivedCultures().IsValidIndex(0) == true)
+	{
+		TestEqual(TEXT("Construct 초기 동기화 언어 코드는 ko-KR이어야 함"), SyncOnConstructWidget->GetReceivedCultures()[0], FString(TEXT("ko-KR")));
+	}
+
+	// DynamicDetach(RemoveFromParent) 중 언어가 변경되었다가 재부착되면 새 언어로 즉시 재동기화
+	SyncOnConstructWidget->RemoveFromParent();
+	TestTrue(TEXT("분리 중 en 전환 성공"), I18n.SetCurrentLanguage(TEXT("en")));
+	TestEqual(TEXT("분리 중에는 호출 횟수가 증가하지 않아야 함"), SyncOnConstructWidget->GetCultureChangedCallCount(), 1);
+
+	TestTrue(TEXT("SyncOnConstruct 위젯 재부착 성공"), SyncOnConstructWidget->AddToLayer(EWorldWidgetZOrder::Base));
+	TestEqual(TEXT("재부착 시 새 언어로 즉시 재동기화(누적 2회)되어야 함"), SyncOnConstructWidget->GetCultureChangedCallCount(), 2);
+	if (SyncOnConstructWidget->GetReceivedCultures().IsValidIndex(1) == true)
+	{
+		TestEqual(TEXT("재부착 동기화 언어 코드는 en이어야 함"), SyncOnConstructWidget->GetReceivedCultures()[1], FString(TEXT("en")));
+	}
+	SyncOnConstructWidget->RemoveFromParent();
+
+	// 4. NativeDestruct 미경유 BeginDestroy 직접 호출 경로 안전 정리 검증
+	UWorldUserWidgetCultureTestProbe* BeginDestroyProbe = CreateWidget<UWorldUserWidgetCultureTestProbe>(TestWorld.World, UWorldUserWidgetCultureTestProbe::StaticClass());
+	TestNotNull(TEXT("BeginDestroy 테스트 위젯 생성 성공"), BeginDestroyProbe);
+	if (BeginDestroyProbe == nullptr)
+	{
+		return false;
+	}
+
+	BeginDestroyProbe->SetCultureHookOptionsForTest(true, false);
+	BeginDestroyProbe->NativeConstruct();
+	TestTrue(TEXT("BeginDestroy 직전 ko-KR 전환 성공"), I18n.SetCurrentLanguage(TEXT("ko-KR")));
+	TestEqual(TEXT("BeginDestroy 직전에는 1회 수신되어야 함"), BeginDestroyProbe->GetCultureChangedCallCount(), 1);
+
+	BeginDestroyProbe->ConditionalBeginDestroy();
+	TestTrue(TEXT("NativeDestruct 미경유 BeginDestroy 이후 en 전환 시 댕글링 없이 정상 동작해야 함"), I18n.SetCurrentLanguage(TEXT("en")));
+
+	return true;
+}
+
+// 13. ABBMGameModeBase SaveIndicator 자동 등록 및 UBBMGameDataSubsystem 저장 시작/완료 대리자 연동 검증
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FBBMGameModeSaveIndicatorTest,
+	"DIS.BBM.WorldWidget.GameModeSaveIndicator",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter
+)
+
+bool FBBMGameModeSaveIndicatorTest::RunTest(const FString& Parameters)
+{
+	UGameInstance* TestGameInstance = NewObject<UGameInstance>(GEngine);
+	TestNotNull(TEXT("테스트용 UGameInstance 생성 성공"), TestGameInstance);
+	if (TestGameInstance == nullptr)
+	{
+		return false;
+	}
+
+	TestGameInstance->InitializeStandalone();
+	UWorld* TestWorld = TestGameInstance->GetWorld();
+	TestNotNull(TEXT("테스트 월드가 유효해야 함"), TestWorld);
+	if (TestWorld == nullptr)
+	{
+		TestGameInstance->Shutdown();
+		return false;
+	}
+
+	ON_SCOPE_EXIT
+	{
+		TestGameInstance->Shutdown();
+		GEngine->DestroyWorldContext(TestWorld);
+		TestWorld->DestroyWorld(false);
+	};
+
+	TestWorld->InitializeActorsForPlay(FURL());
+
+	APlayerController* TestPC = TestWorld->SpawnActor<APlayerController>();
+	TestNotNull(TEXT("기본 APlayerController 스폰 성공"), TestPC);
+	if (TestPC == nullptr)
+	{
+		return false;
+	}
+
+	ABBMTitleGameMode* TitleGameMode = TestWorld->SpawnActor<ABBMTitleGameMode>();
+	TestNotNull(TEXT("테스트용 ABBMTitleGameMode 스폰 성공"), TitleGameMode);
+	if (TitleGameMode == nullptr)
+	{
+		return false;
+	}
+
+	TitleGameMode->DispatchBeginPlay(true);
+
+	UWorldUISubsystem* UISS = TestWorld->GetSubsystem<UWorldUISubsystem>();
+	TestNotNull(TEXT("UWorldUISubsystem 획득 성공"), UISS);
+	if (UISS == nullptr)
+	{
+		return false;
+	}
+
+	UBBMSaveIndicatorWidget* SaveIndicatorWidget = UISS->GetWidgetAs<UBBMSaveIndicatorWidget>(TEXT("SaveIndicator"));
+	UBBMSaveIndicatorViewModel* SaveIndicatorVM = UISS->GetViewModelAs<UBBMSaveIndicatorViewModel>(TEXT("SaveIndicator"));
+	TestNotNull(TEXT("SaveIndicator 위젯이 AutoCreateUIs로 자동 등록되어야 함"), SaveIndicatorWidget);
+	TestNotNull(TEXT("SaveIndicator 뷰모델이 AutoCreateUIs로 자동 등록되어야 함"), SaveIndicatorVM);
+	if (SaveIndicatorWidget == nullptr || SaveIndicatorVM == nullptr)
+	{
+		return false;
+	}
+
+	TestNull(TEXT("미등록 위젯 키 조회는 nullptr를 반환해야 함"), UISS->GetViewModelAs<UBBMSaveIndicatorViewModel>(TEXT("NonExistentSaveIndicator")));
+	TestFalse(TEXT("초기 SaveIndicator IsOpen은 false여야 함"), SaveIndicatorVM->IsOpen());
+
+	UBBMGameDataSubsystem* GameDataSubsystem = TestGameInstance->GetSubsystem<UBBMGameDataSubsystem>();
+	TestNotNull(TEXT("UBBMGameDataSubsystem 획득 성공"), GameDataSubsystem);
+	if (GameDataSubsystem == nullptr)
+	{
+		return false;
+	}
+
+	// 저장 시작 시 OpenWithAnim, 저장 완료(성공/실패 모두) 시 CloseWithAnim 전환 검증
+	GameDataSubsystem->OnSaveStartedNative.Broadcast();
+	TestTrue(TEXT("OnSaveStartedNative 브로드캐스트 후 SaveIndicator IsOpen은 true여야 함"), SaveIndicatorVM->IsOpen());
+
+	GameDataSubsystem->OnSaveCompletedNative.Broadcast(true);
+	TestFalse(TEXT("OnSaveCompletedNative(true) 브로드캐스트 후 SaveIndicator IsOpen은 false여야 함"), SaveIndicatorVM->IsOpen());
+
+	GameDataSubsystem->OnSaveStartedNative.Broadcast();
+	TestTrue(TEXT("재차 저장 시작 시 SaveIndicator IsOpen은 true여야 함"), SaveIndicatorVM->IsOpen());
+
+	GameDataSubsystem->OnSaveCompletedNative.Broadcast(false);
+	TestFalse(TEXT("OnSaveCompletedNative(false) 실패 완료 시에도 SaveIndicator IsOpen은 false여야 함"), SaveIndicatorVM->IsOpen());
+
+	// EndPlay(Destroy) 이후 대리자 안전 해제 검증
+	TitleGameMode->Destroy();
+	GameDataSubsystem->OnSaveStartedNative.Broadcast();
+	TestFalse(TEXT("게임모드 파괴(EndPlay) 후 저장 시작 브로드캐스트에도 대리자 해제로 IsOpen은 false를 유지해야 함"), SaveIndicatorVM->IsOpen());
+
+	return true;
+}
+
+// 14. UWorldHoldViewModelBase 최소 유지 시간, 단일 예약 덮어쓰기 및 일시정지/배율·실시간 티커 분기 검증
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FBBMHoldViewModelMinDurationTest,
+	"DIS.BBM.WorldWidget.HoldViewModelMinDuration",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter
+)
+
+bool FBBMHoldViewModelMinDurationTest::RunTest(const FString& Parameters)
+{
+	FBBMWidgetScopedTestWorld TestWorld;
+	TestTrue(TEXT("테스트 월드가 유효해야 함"), TestWorld.World != nullptr);
+	if (TestWorld.World == nullptr)
+	{
+		return false;
+	}
+
+	AWorldSettings* WorldSettings = TestWorld.World->GetWorldSettings();
+	TestNotNull(TEXT("테스트 월드 WorldSettings가 유효해야 함"), WorldSettings);
+	if (WorldSettings == nullptr)
+	{
+		return false;
+	}
+
+	// 1. 월드 타이머 모드 (bApplyWorldPauseAndTimeDilation == true): 일시정지 정지 및 타임 딜레이션 배율 반영 검증
+	UWorldHoldViewModelTestProbe* WorldTimerVM = NewObject<UWorldHoldViewModelTestProbe>(TestWorld.World);
+	TestNotNull(TEXT("월드 타이머 모드 테스트용 ViewModel 생성 성공"), WorldTimerVM);
+	if (WorldTimerVM == nullptr)
+	{
+		return false;
+	}
+
+	WorldTimerVM->SetHoldOptionsForTest(1.0f, true);
+	WorldTimerVM->FinishInitialization();
+
+	WorldTimerVM->RequestToOpenWithAnim();
+	TestTrue(TEXT("RequestToOpenWithAnim 호출 시 즉시 IsOpen은 true여야 함"), WorldTimerVM->IsOpen());
+	TestTrue(TEXT("MinHoldDuration > 0이면 오픈 직후 타이머가 활성 상태여야 함"), WorldTimerVM->IsHoldDurationActive());
+
+	// 첫 프레임 틱은 Pending 타이머를 Active로 승격하고, 이후 0.3초 경과 후 RequestToCloseWithAnim 연속 호출 시 단일 슬롯 덮어쓰기 확인
+	TickTestWorldFrames(TestWorld.World, 4, 0.1f);
+	TestTrue(TEXT("0.3초 경과 후에도 최소 유지 시간 타이머가 활성 상태여야 함"), WorldTimerVM->IsHoldDurationActive());
+
+	int32 FirstCloseCallCount = 0;
+	int32 SecondCloseCallCount = 0;
+	WorldTimerVM->RequestToCloseWithAnim(FWorldUIOnWidgetAnimFinishedSignature::CreateLambda([&FirstCloseCallCount](bool /*bInterrupted*/)
+	{
+		++FirstCloseCallCount;
+	}));
+	TestTrue(TEXT("대기 중 RequestToCloseWithAnim 호출 시 닫히지 않고 유지되어야 함"), WorldTimerVM->IsOpen());
+	TestTrue(TEXT("대기 중 예약 요청 존재 여부는 true여야 함"), WorldTimerVM->HasPendingTransitionRequest());
+
+	WorldTimerVM->RequestToCloseWithAnim(FWorldUIOnWidgetAnimFinishedSignature::CreateLambda([&SecondCloseCallCount](bool /*bInterrupted*/)
+	{
+		++SecondCloseCallCount;
+	}));
+	TestEqual(TEXT("예약 덮어쓰기 시 첫 번째 대리자는 즉시 실행되지 않아야 함"), FirstCloseCallCount, 0);
+
+	// 일시정지 상태에서는 장시간 틱에도 만료되지 않아야 함
+	APlayerState* PauserPlayerState = TestWorld.World->SpawnActor<APlayerState>();
+	TestNotNull(TEXT("일시정지 테스트용 PlayerState 스폰 성공"), PauserPlayerState);
+	if (PauserPlayerState != nullptr)
+	{
+		WorldSettings->SetPauserPlayerState(PauserPlayerState);
+		TickTestWorldFrames(TestWorld.World, 15, 0.1f);
+		TestTrue(TEXT("일시정지 상태에서는 최소 유지 시간 타이머가 만료되지 않아야 함"), WorldTimerVM->IsHoldDurationActive());
+		TestTrue(TEXT("일시정지 중에는 여전히 오픈 상태가 유지되어야 함"), WorldTimerVM->IsOpen());
+		TestEqual(TEXT("일시정지 중에는 예약 콜백이 실행되지 않아야 함"), SecondCloseCallCount, 0);
+		WorldSettings->SetPauserPlayerState(nullptr);
+	}
+
+	// 일시정지 해제 후 TimeDilation 2.0배 적용 시 0.4초(체감 0.8초, 누적 1.1초) 틱으로 만료 검증
+	WorldSettings->SetTimeDilation(2.0f);
+	TickTestWorldFrames(TestWorld.World, 4, 0.1f);
+	TestFalse(TEXT("최소 유지 시간 만료 후 IsHoldDurationActive는 false여야 함"), WorldTimerVM->IsHoldDurationActive());
+	TestFalse(TEXT("만료 후 예약 요청 슬롯은 비워져야 함"), WorldTimerVM->HasPendingTransitionRequest());
+	TestFalse(TEXT("만료 후 예약된 CloseWithAnim이 실행되어 IsOpen은 false여야 함"), WorldTimerVM->IsOpen());
+	TestEqual(TEXT("덮어쓰기로 폐기된 첫 번째 대리자는 호출되지 않아야 함"), FirstCloseCallCount, 0);
+	TestEqual(TEXT("마지막으로 예약된 두 번째 대리자만 1회 호출되어야 함"), SecondCloseCallCount, 1);
+
+	// 2. 코어 티커 실시간 모드 (bApplyWorldPauseAndTimeDilation == false): 일시정지·감속 무관 실행 + RequestToOpenWithAnim 덮어쓰기 취소 검증
+	UWorldHoldViewModelTestProbe* CoreTickerVM = NewObject<UWorldHoldViewModelTestProbe>(TestWorld.World);
+	TestNotNull(TEXT("코어 티커 실시간 모드 테스트용 ViewModel 생성 성공"), CoreTickerVM);
+	if (CoreTickerVM == nullptr)
+	{
+		return false;
+	}
+
+	CoreTickerVM->SetHoldOptionsForTest(0.5f, false);
+	CoreTickerVM->FinishInitialization();
+
+	if (PauserPlayerState != nullptr)
+	{
+		WorldSettings->SetPauserPlayerState(PauserPlayerState);
+	}
+	WorldSettings->SetTimeDilation(0.1f);
+
+	CoreTickerVM->RequestToOpenWithAnim();
+	TestTrue(TEXT("실시간 모드 오픈 직후 홀드 상태여야 함"), CoreTickerVM->IsHoldDurationActive());
+
+	int32 CancelledCloseCount = 0;
+	int32 OverrideOpenCount = 0;
+	CoreTickerVM->RequestToCloseWithAnim(FWorldUIOnWidgetAnimFinishedSignature::CreateLambda([&CancelledCloseCount](bool /*bInterrupted*/)
+	{
+		++CancelledCloseCount;
+	}));
+	CoreTickerVM->RequestToOpenWithAnim(FWorldUIOnWidgetAnimFinishedSignature::CreateLambda([&OverrideOpenCount](bool bInterrupted)
+	{
+		if (bInterrupted == false)
+		{
+			++OverrideOpenCount;
+		}
+	}));
+
+	FTSTicker::GetCoreTicker().Tick(0.6f);
+	TestFalse(TEXT("코어 티커 만료 시 일시정지/감속과 무관하게 홀드가 종료되어야 함"), CoreTickerVM->IsHoldDurationActive());
+	TestTrue(TEXT("RequestToOpenWithAnim으로 덮어쓴 뒤 만료되면 계속 오픈 상태여야 함"), CoreTickerVM->IsOpen());
+	TestEqual(TEXT("덮어쓰기로 취소된 Close 콜백은 실행되지 않아야 함"), CancelledCloseCount, 0);
+	TestEqual(TEXT("덮어쓴 RequestToOpenWithAnim 콜백이 만료 시 1회 실행되어야 함"), OverrideOpenCount, 1);
+
+	// 만료 이후에는 RequestToCloseWithAnimDynamic이 지연 없이 즉시 실행되어야 함
+	FWorldUIOnWidgetAnimFinishedDynamicSignature DynamicCloseDelegate;
+	DynamicCloseDelegate.BindDynamic(CoreTickerVM, &UWorldHoldViewModelTestProbe::HandleDynamicAnimFinished);
+	CoreTickerVM->RequestToCloseWithAnimDynamic(DynamicCloseDelegate);
+	TestFalse(TEXT("최소 유지 시간 만료 후 RequestToCloseWithAnimDynamic은 즉시 닫혀야 함"), CoreTickerVM->IsOpen());
+	TestEqual(TEXT("즉시 실행된 Dynamic 콜백은 1회 호출되어야 함"), CoreTickerVM->GetDynamicCallbackCount(), 1);
+
+	// 3. 경계·방어 경로: MinHoldDuration == 0 / 직접 Close() 강제 종료 / Non-World Fallback / 파괴 안전성
+	WorldSettings->SetPauserPlayerState(nullptr);
+	WorldSettings->SetTimeDilation(1.0f);
+
+	UWorldHoldViewModelTestProbe* GuardVM = NewObject<UWorldHoldViewModelTestProbe>(TestWorld.World);
+	TestNotNull(TEXT("경계/방어 테스트용 ViewModel 생성 성공"), GuardVM);
+	if (GuardVM == nullptr)
+	{
+		return false;
+	}
+
+	// MinHoldDuration <= 0.0f 시 즉시 실행 검증
+	GuardVM->SetHoldOptionsForTest(0.0f, false);
+	GuardVM->FinishInitialization();
+	GuardVM->RequestToOpen();
+	TestFalse(TEXT("MinHoldDuration == 0이면 홀드 타이머가 활성화되지 않아야 함"), GuardVM->IsHoldDurationActive());
+	GuardVM->RequestToClose();
+	TestFalse(TEXT("MinHoldDuration == 0이면 RequestToClose 즉시 닫혀야 함"), GuardVM->IsOpen());
+
+	// 대기 중 직접 Close() 호출 시 타이머 및 예약 요청 해제 검증
+	int32 StalePendingCount = 0;
+	GuardVM->SetHoldOptionsForTest(0.5f, false);
+	GuardVM->RequestToOpen();
+	TestTrue(TEXT("재오픈 후 홀드 타이머가 활성화되어야 함"), GuardVM->IsHoldDurationActive());
+	GuardVM->RequestToCloseWithAnim(FWorldUIOnWidgetAnimFinishedSignature::CreateLambda([&StalePendingCount](bool /*bInterrupted*/)
+	{
+		++StalePendingCount;
+	}));
+	GuardVM->Close();
+	TestFalse(TEXT("직접 Close() 호출 시 홀드 타이머가 즉시 해제되어야 함"), GuardVM->IsHoldDurationActive());
+	TestFalse(TEXT("직접 Close() 호출 시 예약 슬롯도 즉시 비워져야 함"), GuardVM->HasPendingTransitionRequest());
+	FTSTicker::GetCoreTicker().Tick(0.6f);
+	TestEqual(TEXT("직접 Close() 후 만료 시각이 지나도 폐기된 예약 콜백은 호출되지 않아야 함"), StalePendingCount, 0);
+
+	// World 없는 환경에서 bApplyWorldPauseAndTimeDilation == true 폴백 검증
+	UWorldHoldViewModelTestProbe* TransientVM = NewObject<UWorldHoldViewModelTestProbe>(GetTransientPackage());
+	TestNotNull(TEXT("Non-World ViewModel 생성 성공"), TransientVM);
+	if (TransientVM != nullptr)
+	{
+		TransientVM->SetHoldOptionsForTest(1.0f, true);
+		TransientVM->FinishInitialization();
+		TransientVM->RequestToOpen();
+		TestFalse(TEXT("World가 없으면 월드 타이머 모드여도 고착 없이 타이머 비활성 폴백이어야 함"), TransientVM->IsHoldDurationActive());
+		TransientVM->RequestToClose();
+		TestFalse(TEXT("World 부재 시 RequestToClose가 즉시 닫혀야 함"), TransientVM->IsOpen());
+	}
+
+	// 코어 티커 대기 중 객체 파괴(ConditionalBeginDestroy) 시 댕글링 크래시 없음 검증
+	UWorldHoldViewModelTestProbe* DestroyProbeVM = NewObject<UWorldHoldViewModelTestProbe>(TestWorld.World);
+	TestNotNull(TEXT("소멸 안전성 테스트용 ViewModel 생성 성공"), DestroyProbeVM);
+	if (DestroyProbeVM != nullptr)
+	{
+		DestroyProbeVM->SetHoldOptionsForTest(0.5f, false);
+		DestroyProbeVM->FinishInitialization();
+		DestroyProbeVM->RequestToOpen();
+		DestroyProbeVM->RequestToClose();
+		DestroyProbeVM->ConditionalBeginDestroy();
+		FTSTicker::GetCoreTicker().Tick(0.6f);
+		TestTrue(TEXT("소멸 이후 코어 티커 진행 시 크래시 없이 완료되어야 함"), true);
 	}
 
 	return true;

@@ -7,11 +7,15 @@
 #include "Animation/WidgetAnimationState.h"
 #include "Engine/World.h"
 #include "View/MVVMView.h"
+#include "Internationalization/Internationalization.h"
+#include "Internationalization/Culture.h"
 
 UWorldUserWidgetBase::UWorldUserWidgetBase(const FObjectInitializer& ObjectInitializer) :
 	Super(ObjectInitializer),
 	LifecyclePolicy(EWorldWidgetLifecyclePolicy::PersistentViewport),
 	DefaultZOrderLayer(EWorldWidgetZOrder::Base),
+	bListenCultureChanged(false),
+	bSyncCultureOnConstruct(false),
 	ViewModel(nullptr)
 {
 	OpenAnimConfig.PlayMode = EWorldWidgetAnimPlayMode::RelativeForward;
@@ -31,10 +35,31 @@ void UWorldUserWidgetBase::NativeConstruct()
 			SetVisibility(ESlateVisibility::Collapsed);
 		}
 	}
+
+	// 언어 변경 알림 수신이 활성화된 경우 수명 주기에 맞춰 바인딩 및 필요 시 초기 1회 동기화 수행
+	if (bListenCultureChanged == true)
+	{
+		BindCultureChangedHandler();
+
+		if (bSyncCultureOnConstruct == true)
+		{
+			HandleCultureChanged();
+		}
+	}
+}
+
+void UWorldUserWidgetBase::NativeDestruct()
+{
+	UnbindCultureChangedHandler();
+
+	Super::NativeDestruct();
 }
 
 void UWorldUserWidgetBase::BeginDestroy()
 {
+	// NativeDestruct를 거치지 않고 소멸되는 예외 경로를 대비해 델리게이트 핸들 방어 해제
+	UnbindCultureChangedHandler();
+
 	if (UWorldViewModelBase* CurrentVM = ViewModel.Get())
 	{
 		ClearViewModelPresentationHandlers(CurrentVM);
@@ -86,6 +111,10 @@ void UWorldUserWidgetBase::OnOpened()
 }
 
 void UWorldUserWidgetBase::OnClosed()
+{
+}
+
+void UWorldUserWidgetBase::OnCultureChanged(const FString& /*InCultureName*/)
 {
 }
 
@@ -163,11 +192,16 @@ void UWorldUserWidgetBase::HandleDualTransitionStartRequested(
 {
 	UnbindAllFromAnimationFinishedByConfig(InEndConfig);
 	UnbindAllFromAnimationFinishedByConfig(InStartConfig);
-	StopAnimationByConfig(InEndConfig);
 
 	const bool bCanPlayAnim = (bWithAnim == true)
 		&& (IsInLayer() == true)
 		&& (IsVisible() == true);
+	const bool bIsRelativeAnims = IsRelativeAnimations(InEndConfig, InStartConfig);
+
+	if (bCanPlayAnim == false || bIsRelativeAnims == false)
+	{
+		StopAnimationByConfig(InEndConfig);
+	}
 
 	if (bCanPlayAnim == true)
 	{
@@ -196,11 +230,16 @@ void UWorldUserWidgetBase::HandleDualTransitionEndRequested(
 {
 	UnbindAllFromAnimationFinishedByConfig(InStartConfig);
 	UnbindAllFromAnimationFinishedByConfig(InEndConfig);
-	StopAnimationByConfig(InStartConfig);
 
 	const bool bCanPlayAnim = (bWithAnim == true)
 		&& (IsInLayer() == true)
 		&& (IsVisible() == true);
+	const bool bIsRelativeAnims = IsRelativeAnimations(InStartConfig, InEndConfig);
+
+	if (bCanPlayAnim == false || bIsRelativeAnims == false)
+	{
+		StopAnimationByConfig(InStartConfig);
+	}
 
 	if (bCanPlayAnim == true)
 	{
@@ -224,7 +263,6 @@ void UWorldUserWidgetBase::HandleOpenPresentationRequested(bool bWithAnim)
 {
 	UnbindAllFromAnimationFinishedByConfig(CloseAnimConfig);
 	UnbindAllFromAnimationFinishedByConfig(OpenAnimConfig);
-	StopAnimationByConfig(CloseAnimConfig);
 
 	ApplyOpenViewportPresentation();
 
@@ -234,6 +272,12 @@ void UWorldUserWidgetBase::HandleOpenPresentationRequested(bool bWithAnim)
 	const bool bCanPlayAnim = (bWithAnim == true)
 		&& (IsInLayer() == true)
 		&& (IsVisible() == true);
+	const bool bIsRelativeAnims = IsRelativeAnimations(CloseAnimConfig, OpenAnimConfig);
+
+	if (bCanPlayAnim == false || bIsRelativeAnims == false)
+	{
+		StopAnimationByConfig(CloseAnimConfig);
+	}
 
 	if (bCanPlayAnim == true)
 	{
@@ -254,11 +298,16 @@ void UWorldUserWidgetBase::HandleClosePresentationRequested(bool bWithAnim)
 {
 	UnbindAllFromAnimationFinishedByConfig(OpenAnimConfig);
 	UnbindAllFromAnimationFinishedByConfig(CloseAnimConfig);
-	StopAnimationByConfig(OpenAnimConfig);
 
 	const bool bCanPlayAnim = (bWithAnim == true)
 		&& (IsInLayer() == true)
 		&& (IsVisible() == true);
+	const bool bIsRelativeAnims = IsRelativeAnimations(OpenAnimConfig, CloseAnimConfig);
+
+	if (bCanPlayAnim == false || bIsRelativeAnims == false)
+	{
+		StopAnimationByConfig(OpenAnimConfig);
+	}
 
 	if (bCanPlayAnim == true)
 	{
@@ -381,6 +430,51 @@ void UWorldUserWidgetBase::ApplyCloseViewportPresentation()
 	}
 }
 
+void UWorldUserWidgetBase::BindCultureChangedHandler()
+{
+	if (CultureChangedDelegateHandle.IsValid() == true)
+	{
+		return;
+	}
+
+	if (FInternationalization::IsAvailable() == false)
+	{
+		return;
+	}
+
+	CultureChangedDelegateHandle = FInternationalization::Get().OnCultureChanged().AddUObject(
+		this,
+		&UWorldUserWidgetBase::HandleCultureChanged
+	);
+}
+
+void UWorldUserWidgetBase::UnbindCultureChangedHandler()
+{
+	if (CultureChangedDelegateHandle.IsValid() == false)
+	{
+		return;
+	}
+
+	if (FInternationalization::IsAvailable() == true)
+	{
+		FInternationalization::Get().OnCultureChanged().Remove(CultureChangedDelegateHandle);
+	}
+
+	CultureChangedDelegateHandle.Reset();
+}
+
+void UWorldUserWidgetBase::HandleCultureChanged()
+{
+	if (FInternationalization::IsAvailable() == false)
+	{
+		return;
+	}
+
+	const FString CurrentCultureName = FInternationalization::Get().GetCurrentLanguage()->GetName();
+	OnCultureChanged(CurrentCultureName);
+	BP_OnCultureChanged(CurrentCultureName);
+}
+
 void UWorldUserWidgetBase::PlayAnimationByConfig(const FWorldWidgetAnimConfig& InConfig)
 {
 	UWidgetAnimation* Anim = InConfig.GetAnimation(this);
@@ -396,10 +490,12 @@ void UWorldUserWidgetBase::PlayAnimationByConfig(const FWorldWidgetAnimConfig& I
 	{
 	case EWorldWidgetAnimPlayMode::RelativeForward:
 		OwnerWidget->PlayAnimationForward(Anim, InConfig.PlaybackSpeed);
+		OwnerWidget->SetPlaybackSpeed(Anim, InConfig.PlaybackSpeed);
 		break;
 
 	case EWorldWidgetAnimPlayMode::RelativeReverse:
 		OwnerWidget->PlayAnimationReverse(Anim, InConfig.PlaybackSpeed);
+		OwnerWidget->SetPlaybackSpeed(Anim, InConfig.PlaybackSpeed);
 		break;
 
 	case EWorldWidgetAnimPlayMode::Forward:
@@ -426,6 +522,18 @@ void UWorldUserWidgetBase::StopAnimationByConfig(const FWorldWidgetAnimConfig& I
 	}
 
 	OwnerWidget->StopAnimation(Anim);
+}
+
+bool UWorldUserWidgetBase::IsRelativeAnimations(const FWorldWidgetAnimConfig& InPreConfig, const FWorldWidgetAnimConfig& InNextConfig)
+{
+	const UWidgetAnimation* PreAnim = InPreConfig.GetAnimation(this);
+	const UWidgetAnimation* NextAnim = InNextConfig.GetAnimation(this);
+
+	const bool bIsRelative = 
+		PreAnim == NextAnim && 
+		(InNextConfig.PlayMode == EWorldWidgetAnimPlayMode::RelativeForward || InNextConfig.PlayMode == EWorldWidgetAnimPlayMode::RelativeReverse);
+
+	return bIsRelative;
 }
 
 void UWorldUserWidgetBase::BindToAnimationFinishedByConfig(const FWorldWidgetAnimConfig& InConfig, const FWidgetAnimationDynamicEvent& InFinishedDelegate)

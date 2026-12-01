@@ -1,21 +1,32 @@
-/*****************************************************************//**
- * @file   BBMGameModeBase.cpp
- * @brief  BBM(비트 배낭 상인) 기본 게임모드 베이스 클래스 구현
- * @date   2026-11-04
- *********************************************************************/
-
 #include "Level/BBMGameModeBase.h"
+#include "Save/BBMGameDataSubsystem.h"
+#include "UI/ViewModel/Common/BBMSaveIndicatorViewModel.h"
+#include "UI/Widget/Common/BBMSaveIndicatorWidget.h"
 #include "WorldUISubsystem.h"
 #include "Widget/WorldUserWidgetBase.h"
 #include "ViewModel/WorldViewModelBase.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+
+namespace BBMGameModeWidgetKeys
+{
+	static const FName SaveIndicator(TEXT("SaveIndicator"));
+}
 
 ABBMGameModeBase::ABBMGameModeBase()
 {
 	// 베이스 게임모드는 폰 및 플레이어 컨트롤러를 기본적으로 비워둠 (파생 클래스에서 필요 시 지정)
 	PlayerControllerClass = nullptr;
 	DefaultPawnClass = nullptr;
+
+	// 모든 레벨에서 공통 사용하는 세이브 인디케이터 UI를 자동 생성 목록에 등록함
+	FBBMWorldUIConfig SaveIndicatorConfig;
+	SaveIndicatorConfig.WidgetKey = BBMGameModeWidgetKeys::SaveIndicator;
+	SaveIndicatorConfig.CreationPhase = EBBMWidgetCreationPhase::BeforeEncounter;
+	SaveIndicatorConfig.WidgetConfig.WidgetClass = UBBMSaveIndicatorWidget::StaticClass();
+	SaveIndicatorConfig.ViewModelConfig.ViewModelClass = UBBMSaveIndicatorViewModel::StaticClass();
+	AutoCreateUIs.Add(SaveIndicatorConfig);
 }
 
 void ABBMGameModeBase::BeginPlay()
@@ -97,8 +108,129 @@ void ABBMGameModeBase::PreInitializeLevelSpecificGameMode()
 
 void ABBMGameModeBase::InitializeLevelSpecificGameMode()
 {
+	if (UWorld* World = GetWorld())
+	{
+		if (UWorldUISubsystem* UISS = World->GetSubsystem<UWorldUISubsystem>())
+		{
+			UBBMSaveIndicatorViewModel* SaveIndicatorVM = GetSaveIndicatorViewModel();
+			if (SaveIndicatorVM != nullptr)
+			{
+				SaveIndicatorVM->FinishInitialization();
+				BindSaveIndicatorDelegates(SaveIndicatorVM);
+			}
+		}
+	}
 }
 
 void ABBMGameModeBase::PostInitializeLevelSpecificGameMode()
 {
+}
+
+void ABBMGameModeBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	UnbindSaveIndicatorDelegates();
+
+	Super::EndPlay(EndPlayReason);
+}
+
+void ABBMGameModeBase::BindSaveIndicatorDelegates(UBBMSaveIndicatorViewModel* SaveIndicatorVM)
+{
+	// 재호출 시 중복 바인딩을 방지하기 위해 기존 세이브 대리자 연결을 먼저 해제함
+	UnbindSaveIndicatorDelegates();
+
+	if (SaveIndicatorVM == nullptr)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[BBMGameModeBase] SaveIndicator 뷰모델을 찾을 수 없어 저장 알림 바인딩을 건너뜀"));
+		return;
+	}
+
+	UGameInstance* GameInstance = GetGameInstance();
+	if (GameInstance == nullptr)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[BBMGameModeBase] GameInstance가 유효하지 않아 저장 알림 대리자 바인딩을 건너뜀"));
+		return;
+	}
+
+	UBBMGameDataSubsystem* GameDataSubsystem = GameInstance->GetSubsystem<UBBMGameDataSubsystem>();
+	if (GameDataSubsystem == nullptr)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[BBMGameModeBase] UBBMGameDataSubsystem을 찾을 수 없어 저장 알림 대리자 바인딩을 건너뜀"));
+		return;
+	}
+
+	SaveStartedHandle = GameDataSubsystem->OnSaveStartedNative.AddUObject(this, &ABBMGameModeBase::HandleSaveStarted);
+	SaveCompletedHandle = GameDataSubsystem->OnSaveCompletedNative.AddUObject(this, &ABBMGameModeBase::HandleSaveCompleted);
+}
+
+void ABBMGameModeBase::UnbindSaveIndicatorDelegates()
+{
+	UGameInstance* GameInstance = GetGameInstance();
+	if (GameInstance == nullptr)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[BBMGameModeBase] GameInstance가 유효하지 않아 저장 알림 대리자 바인딩을 건너뜀"));
+		return;
+	}
+
+	UBBMGameDataSubsystem* GameDataSubsystem = GameInstance->GetSubsystem<UBBMGameDataSubsystem>();
+	if (GameDataSubsystem == nullptr)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[BBMGameModeBase] UBBMGameDataSubsystem을 찾을 수 없어 저장 알림 대리자 바인딩을 건너뜀"));
+		return;
+	}
+
+	if (GameDataSubsystem != nullptr)
+	{
+		if (SaveStartedHandle.IsValid() == true)
+		{
+			GameDataSubsystem->OnSaveStartedNative.Remove(SaveStartedHandle);
+		}
+		if (SaveCompletedHandle.IsValid() == true)
+		{
+			GameDataSubsystem->OnSaveCompletedNative.Remove(SaveCompletedHandle);
+		}
+	}
+
+	SaveStartedHandle.Reset();
+	SaveCompletedHandle.Reset();
+}
+
+UBBMSaveIndicatorViewModel* ABBMGameModeBase::GetSaveIndicatorViewModel() const
+{
+	UWorld* World = GetWorld();
+	if (World == nullptr)
+	{
+		return nullptr;
+	}
+
+	UWorldUISubsystem* WorldUISubsystem = World->GetSubsystem<UWorldUISubsystem>();
+	if (WorldUISubsystem == nullptr)
+	{
+		return nullptr;
+	}
+
+	return WorldUISubsystem->GetViewModelAs<UBBMSaveIndicatorViewModel>(BBMGameModeWidgetKeys::SaveIndicator);
+}
+
+void ABBMGameModeBase::HandleSaveStarted()
+{
+	UBBMSaveIndicatorViewModel* SaveIndicatorVM = GetSaveIndicatorViewModel();
+	if (SaveIndicatorVM == nullptr)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[BBMGameModeBase] SaveIndicator 뷰모델을 찾을 수 없어 세이브 인디케이터 전환을 건너뜀"));
+		return;
+	}
+
+	SaveIndicatorVM->RequestToOpenWithAnim();
+}
+
+void ABBMGameModeBase::HandleSaveCompleted(bool bInSuccess)
+{
+	UBBMSaveIndicatorViewModel* SaveIndicatorVM = GetSaveIndicatorViewModel();
+	if (SaveIndicatorVM == nullptr)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[BBMGameModeBase] SaveIndicator 뷰모델을 찾을 수 없어 세이브 인디케이터 전환을 건너뜀"));
+		return;
+	}
+
+	SaveIndicatorVM->RequestToCloseWithAnim();
 }

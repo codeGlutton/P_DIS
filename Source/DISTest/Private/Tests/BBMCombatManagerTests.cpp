@@ -14,6 +14,7 @@
 #include "Combat/BBMCombatManagerSubsystem.h"
 #include "Combat/BBM1DTileMapActor.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Combat/BBMCombatTypes.h"
 #include "Combat/GAS/BBMAttributeSet.h"
 #include "Combat/GAS/BBMAbilitySystemGlobals.h"
@@ -26,6 +27,7 @@
 #include "Combat/Pawn/BBMPlayerCharacterDefinition.h"
 #include "Combat/Team/BBMTeamTypes.h"
 #include "Global/BBMGlobalSettings.h"
+#include "Global/DISGlobalSettings.h"
 #include "Inventory/BBMInventoryComponent.h"
 #include "Inventory/BBMInventoryDefinition.h"
 #include "Inventory/BBMInventory.h"
@@ -89,6 +91,52 @@ struct FBBMScopedTestWorld
 			return nullptr;
 		}
 		return World->SpawnActor<ABBMCombatantBase>();
+	}
+};
+
+/**
+ * UBBMGlobalSettings 전투 비트 및 전장 타일 설정을 테스트 중 임시 변경하고 종료 시 자동 복원하는 스코프 구조체
+ */
+struct FBBMScopedGlobalBeatSettings
+{
+	UBBMGlobalSettings* Settings = nullptr;
+	int32 SavedMaxBeats = 4;
+	float SavedBeatDuration = 2.0f;
+	int32 SavedTileMultiplier = 2;
+	int32 SavedCenterReserved = 2;
+
+	FBBMScopedGlobalBeatSettings()
+	{
+		Settings = GetMutableDefault<UBBMGlobalSettings>();
+		if (Settings != nullptr)
+		{
+			SavedMaxBeats = Settings->MaxBeatsPerTurn;
+			SavedBeatDuration = Settings->BeatDurationSeconds;
+			SavedTileMultiplier = Settings->ArenaTilesPerBeatMultiplier;
+			SavedCenterReserved = Settings->CenterReservedTileCount;
+		}
+	}
+
+	void Apply(int32 InMaxBeats, float InBeatDuration, int32 InTileMultiplier, int32 InCenterReserved)
+	{
+		if (Settings != nullptr)
+		{
+			Settings->MaxBeatsPerTurn = InMaxBeats;
+			Settings->BeatDurationSeconds = InBeatDuration;
+			Settings->ArenaTilesPerBeatMultiplier = InTileMultiplier;
+			Settings->CenterReservedTileCount = InCenterReserved;
+		}
+	}
+
+	~FBBMScopedGlobalBeatSettings()
+	{
+		if (Settings != nullptr)
+		{
+			Settings->MaxBeatsPerTurn = SavedMaxBeats;
+			Settings->BeatDurationSeconds = SavedBeatDuration;
+			Settings->ArenaTilesPerBeatMultiplier = SavedTileMultiplier;
+			Settings->CenterReservedTileCount = SavedCenterReserved;
+		}
 	}
 };
 
@@ -457,7 +505,7 @@ bool FBBMCombatantSubclassesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-// 7. UBBMAICombatantDefinition 8비트 패턴 풀 및 FRandomStream 기반 가중치/연속방지 추첨 검증
+// 7. UBBMAICombatantDefinition 턴 패턴 풀 및 FRandomStream 기반 가중치/연속방지 추첨 검증
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FBBMAICombatantDefinitionPatternTest,
 	"DIS.BBM.Combat.AICombatantDefinitionPattern",
@@ -466,6 +514,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FBBMAICombatantDefinitionPatternTest::RunTest(const FString& Parameters)
 {
+	FBBMScopedGlobalBeatSettings ScopedSettings;
+	ScopedSettings.Apply(4, 2.0f, 2, 2);
+
 	UBBMAICombatantDefinition* AIDef = NewObject<UBBMAICombatantDefinition>();
 	TestNotNull(TEXT("UBBMAICombatantDefinition 생성 검증"), AIDef);
 	if (AIDef == nullptr)
@@ -482,21 +533,21 @@ bool FBBMAICombatantDefinitionPatternTest::RunTest(const FString& Parameters)
 	FBBMAIBeatSequence PatternA;
 	PatternA.PatternName = FName(TEXT("PatternA_Zero"));
 	PatternA.SelectionWeight = 0.0f;
-	PatternA.Sequence.Beats.SetNum(8);
+	PatternA.Sequence.Beats.SetNum(4);
 
 	FBBMAIBeatSequence PatternB;
 	PatternB.PatternName = FName(TEXT("PatternB_Rare"));
 	PatternB.SelectionWeight = 10.0f;
 	PatternB.bCanRepeatConsecutively = false;
-	PatternB.Sequence.Beats.SetNum(8);
+	PatternB.Sequence.Beats.SetNum(4);
 
-	// PatternC는 비트 2~5 구간에 활성화되는 EffectRange를 포함하도록 설정
+	// PatternC는 비트 1~3 구간에 활성화되는 EffectRange를 포함하도록 설정
 	FBBMAIBeatSequence PatternC;
 	PatternC.PatternName = FName(TEXT("PatternC_Common"));
 	PatternC.SelectionWeight = 90.0f;
 	PatternC.bCanRepeatConsecutively = true;
-	PatternC.Sequence.Beats.SetNum(8);
-	PatternC.Sequence.EffectRanges.Add(FBBMBeatEffectRange(2, 5));
+	PatternC.Sequence.Beats.SetNum(4);
+	PatternC.Sequence.EffectRanges.Add(FBBMBeatEffectRange(1, 3));
 
 	AIDef->PatternPool.Add(PatternA);
 	AIDef->PatternPool.Add(PatternB);
@@ -524,57 +575,57 @@ bool FBBMAICombatantDefinitionPatternTest::RunTest(const FString& Parameters)
 
 	// 5. FBBMBeatEffectRange 및 FBBMBeatSequence 컴포지션 단위 검증
 	{
-		const FBBMBeatEffectRange Range(2, 5);
-		TestTrue(TEXT("0 <= 2 < 5 <= 8 범위는 IsValid() == true 여야 함"), Range.IsValid());
+		const FBBMBeatEffectRange Range(1, 3);
+		TestTrue(TEXT("0 <= 1 < 3 <= 4 범위는 IsValid() == true 여야 함"), Range.IsValid());
 
-		// IsActiveAtBeat [2, 5)
-		TestFalse(TEXT("Beat 1은 범위 밖"), Range.IsActiveAtBeat(1));
+		// IsActiveAtBeat [1, 3)
+		TestFalse(TEXT("Beat 0은 범위 밖"), Range.IsActiveAtBeat(0));
+		TestTrue(TEXT("Beat 1은 활성"), Range.IsActiveAtBeat(1));
 		TestTrue(TEXT("Beat 2는 활성"), Range.IsActiveAtBeat(2));
-		TestTrue(TEXT("Beat 4는 활성"), Range.IsActiveAtBeat(4));
-		TestFalse(TEXT("Beat 5는 범위 밖 (Exclusive)"), Range.IsActiveAtBeat(5));
+		TestFalse(TEXT("Beat 3은 범위 밖 (Exclusive)"), Range.IsActiveAtBeat(3));
 
-		// IsStartingAtBeat (Beat 2에서 부여 시작)
-		TestFalse(TEXT("Beat 1은 시작 비트 아님"), Range.IsStartingAtBeat(1));
-		TestTrue(TEXT("Beat 2는 시작 비트"), Range.IsStartingAtBeat(2));
-		TestFalse(TEXT("Beat 3은 시작 비트 아님"), Range.IsStartingAtBeat(3));
+		// IsStartingAtBeat (Beat 1에서 부여 시작)
+		TestFalse(TEXT("Beat 0은 시작 비트 아님"), Range.IsStartingAtBeat(0));
+		TestTrue(TEXT("Beat 1은 시작 비트"), Range.IsStartingAtBeat(1));
+		TestFalse(TEXT("Beat 2는 시작 비트 아님"), Range.IsStartingAtBeat(2));
 
-		// IsEndingAtBeat (Beat 4 종료 시 회수 타이밍: 4 + 1 == 5)
-		TestFalse(TEXT("Beat 3 종료 시는 회수 타이밍 아님"), Range.IsEndingAtBeat(3));
-		TestTrue(TEXT("Beat 4 종료 시는 회수 타이밍"), Range.IsEndingAtBeat(4));
-		TestFalse(TEXT("Beat 5는 회수 타이밍 아님"), Range.IsEndingAtBeat(5));
+		// IsEndingAtBeat (Beat 2 종료 시 회수 타이밍: 2 + 1 == 3)
+		TestFalse(TEXT("Beat 1 종료 시는 회수 타이밍 아님"), Range.IsEndingAtBeat(1));
+		TestTrue(TEXT("Beat 2 종료 시는 회수 타이밍"), Range.IsEndingAtBeat(2));
+		TestFalse(TEXT("Beat 3은 회수 타이밍 아님"), Range.IsEndingAtBeat(3));
 
 		// 비정상 범위 검증
-		const FBBMBeatEffectRange InvertedRange(5, 2);
+		const FBBMBeatEffectRange InvertedRange(3, 1);
 		TestFalse(TEXT("Start > End 범위는 IsValid() == false 여야 함"), InvertedRange.IsValid());
 
-		const FBBMBeatEffectRange OutOfBoundsRange(0, 9);
-		TestFalse(TEXT("End > 8 범위는 IsValid() == false 여야 함"), OutOfBoundsRange.IsValid());
+		const FBBMBeatEffectRange OutOfBoundsRange(0, 5);
+		TestFalse(TEXT("End > MaxBeatsPerTurn(4) 범위는 IsValid() == false 여야 함"), OutOfBoundsRange.IsValid());
 	}
 
 #if WITH_EDITOR
-	// 6. IsDataValid 8비트 규격 및 EffectRange 검증: 7비트 패턴 포함 시 Invalid 검증
+	// 6. IsDataValid 최대 비트 규격 및 EffectRange 검증: 3비트 패턴 포함 시 Invalid 검증
 	FDataValidationContext Context;
 	const EDataValidationResult ValidResult = AIDef->IsDataValid(Context);
-	TestEqual(TEXT("정상 8비트 패턴들은 Valid 판정이어야 함"), ValidResult, EDataValidationResult::Valid);
+	TestEqual(TEXT("정상 4비트 패턴들은 Valid 판정이어야 함"), ValidResult, EDataValidationResult::Valid);
 
-	// 8비트가 아닌 비정상 패턴 추가
+	// 4비트가 아닌 비정상 패턴 추가
 	FBBMAIBeatSequence InvalidPattern;
-	InvalidPattern.PatternName = FName(TEXT("InvalidPattern_7Beats"));
+	InvalidPattern.PatternName = FName(TEXT("InvalidPattern_3Beats"));
 	InvalidPattern.SelectionWeight = 1.0f;
-	InvalidPattern.Sequence.Beats.SetNum(7); // 7비트 (규격 위반)
+	InvalidPattern.Sequence.Beats.SetNum(3); // 3비트 (규격 위반)
 	AIDef->PatternPool.Add(InvalidPattern);
 
 	FDataValidationContext InvalidContext;
 	const EDataValidationResult InvalidResult = AIDef->IsDataValid(InvalidContext);
-	TestEqual(TEXT("7비트 패턴 포함 시 Invalid 판정이어야 함"), InvalidResult, EDataValidationResult::Invalid);
+	TestEqual(TEXT("3비트 패턴 포함 시 Invalid 판정이어야 함"), InvalidResult, EDataValidationResult::Invalid);
 
 	// 비정상 EffectRange가 포함된 패턴 검증
 	AIDef->PatternPool.Pop(); // InvalidPattern 제거
 	FBBMAIBeatSequence BadRangePattern;
 	BadRangePattern.PatternName = FName(TEXT("BadRangePattern"));
 	BadRangePattern.SelectionWeight = 1.0f;
-	BadRangePattern.Sequence.Beats.SetNum(8);
-	BadRangePattern.Sequence.EffectRanges.Add(FBBMBeatEffectRange(4, 2)); // Start > End
+	BadRangePattern.Sequence.Beats.SetNum(4);
+	BadRangePattern.Sequence.EffectRanges.Add(FBBMBeatEffectRange(3, 1)); // Start > End
 	AIDef->PatternPool.Add(BadRangePattern);
 
 	FDataValidationContext BadRangeContext;
@@ -883,28 +934,31 @@ bool FBBMCombatantAIBeatSequenceTest::RunTest(const FString& Parameters)
 	// Definition 주입 전 기본 비트 시퀀스는 빈 시퀀스여야 함
 	TestEqual(TEXT("초기 시퀀스 비트 수는 0이어야 함"), AICombatant->GetCurrentBeatSequence().Beats.Num(), 0);
 
-	// 2. 8비트 패턴 풀을 갖춘 AI 정적 정의 에셋 구성
+	// 2. 턴 최대 비트 패턴 풀을 갖춘 AI 정적 정의 에셋 구성
+	FBBMScopedGlobalBeatSettings ScopedSettings;
+	ScopedSettings.Apply(4, 2.0f, 2, 2);
+
 	UBBMAICombatantDefinition* AIDef = NewObject<UBBMAICombatantDefinition>();
 	AIDef->DisplayName = FText::FromString(TEXT("TestMonster"));
 	AIDef->TableKeyName = FName(TEXT("Monster"));
 	AIDef->DefaultTeam = EBBMTeamType::Monster;
 
-	// 패턴 A: 8비트
+	// 패턴 A: 4비트
 	FBBMAIBeatSequence PatternA;
 	PatternA.PatternName = FName(TEXT("PatternA"));
 	PatternA.SelectionWeight = 1.0f;
 	PatternA.bCanRepeatConsecutively = true;
-	PatternA.Sequence.Beats.SetNum(8);
-	PatternA.Sequence.EffectRanges.Add(FBBMBeatEffectRange(0, 4));
+	PatternA.Sequence.Beats.SetNum(4);
+	PatternA.Sequence.EffectRanges.Add(FBBMBeatEffectRange(0, 2));
 	AIDef->PatternPool.Add(PatternA);
 
-	// 패턴 B: 8비트
+	// 패턴 B: 4비트
 	FBBMAIBeatSequence PatternB;
 	PatternB.PatternName = FName(TEXT("PatternB"));
 	PatternB.SelectionWeight = 2.0f;
 	PatternB.bCanRepeatConsecutively = true;
-	PatternB.Sequence.Beats.SetNum(8);
-	PatternB.Sequence.EffectRanges.Add(FBBMBeatEffectRange(4, 8));
+	PatternB.Sequence.Beats.SetNum(4);
+	PatternB.Sequence.EffectRanges.Add(FBBMBeatEffectRange(2, 4));
 	AIDef->PatternPool.Add(PatternB);
 
 	// 3. Definition 주입 검증 (초기 캐시는 비어있으며 전투 단계에서 직접 UpdateBeatSequence로 갱신함)
@@ -921,7 +975,7 @@ bool FBBMCombatantAIBeatSequenceTest::RunTest(const FString& Parameters)
 
 	// GetCurrentBeatSequence()가 선정된 패턴 시퀀스와 일치하는지 검증
 	const FBBMBeatSequence CurSeq = AICombatant->GetCurrentBeatSequence();
-	TestTrue(TEXT("8비트 완성형 시퀀스여야 함"), CurSeq.IsFullEightBeats());
+	TestTrue(TEXT("턴 최대 비트 완성형 시퀀스여야 함"), CurSeq.IsFullTurnBeats());
 	TestEqual(TEXT("시퀀스 EffectRange 수량 검증"), CurSeq.EffectRanges.Num(), 1);
 
 	// 4. 결정론적 RandomStream을 사용한 새 패턴 갱신 헬퍼 검증
@@ -943,7 +997,7 @@ bool FBBMCombatantAIBeatSequenceTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-// 11. ABBMPlayerMerchantBase ExtractionOrder 기반 8비트 시퀀스 합성 검증
+// 11. ABBMPlayerMerchantBase ExtractionOrder 기반 턴 비트 시퀀스 합성 검증
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FBBMCombatantPlayerBeatSequenceTest,
 	"DIS.BBM.Combat.PlayerBeatSequenceGeneration",
@@ -952,6 +1006,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FBBMCombatantPlayerBeatSequenceTest::RunTest(const FString& Parameters)
 {
+	FBBMScopedGlobalBeatSettings ScopedSettings;
+	ScopedSettings.Apply(4, 2.0f, 2, 2);
+
 	FBBMScopedTestWorld TestWorld;
 	TestTrue(TEXT("테스트 월드가 유효해야 함"), TestWorld.World != nullptr);
 	if (TestWorld.World == nullptr)
@@ -1001,14 +1058,14 @@ bool FBBMCombatantPlayerBeatSequenceTest::RunTest(const FString& Parameters)
 	// 전투 단계: UpdateBeatSequence를 통해 배낭 아이템 기반 비트 시퀀스 갱신
 	Merchant->UpdateBeatSequence();
 
-	// 빈 인벤토리 시 기본 8비트 빈 시퀀스 반환 검증
+	// 빈 인벤토리 시 기본 턴 최대 비트(4비트) 빈 시퀀스 반환 검증
 	const FBBMBeatSequence EmptySeq = Merchant->GetCurrentBeatSequence();
-	TestEqual(TEXT("기본 8비트 슬롯 확보 검증"), EmptySeq.Beats.Num(), 8);
+	TestEqual(TEXT("기본 4비트 슬롯 확보 검증"), EmptySeq.Beats.Num(), 4);
 	TestEqual(TEXT("효과 범위는 0개여야 함"), EmptySeq.EffectRanges.Num(), 0);
 
 	// GenerateBeatSequenceFromInventory 직접 호출 검증
 	const FBBMBeatSequence DirectEmptySeq = Merchant->GenerateBeatSequenceFromInventory();
-	TestEqual(TEXT("GenerateBeatSequenceFromInventory 기본 인자 호출 일치 검증"), DirectEmptySeq.Beats.Num(), 8);
+	TestEqual(TEXT("GenerateBeatSequenceFromInventory 기본 인자 호출 일치 검증"), DirectEmptySeq.Beats.Num(), 4);
 
 	// 2. 가로 2x1 아이템 A 생성 (2비트 차지, EffectRange [0, 2), AnimLayerRange [0, 2)) - 장비(Item_Equipment)
 	UBBMItemDefinition* ItemDefA = NewObject<UBBMItemDefinition>();
@@ -1052,9 +1109,9 @@ bool FBBMCombatantPlayerBeatSequenceTest::RunTest(const FString& Parameters)
 	// 4. UpdateBeatSequence() 호출 -> 소유 인벤토리로부터 누적 합성 및 캐시 갱신 (장비는 UsedEquipmentStorage 이관, 소모품은 소멸)
 	Merchant->UpdateBeatSequence();
 
-	// GetCurrentBeatSequence() 호출 -> 캐시된 8비트 시퀀스 검증
+	// GetCurrentBeatSequence() 호출 -> 캐시된 4비트 시퀀스 검증
 	const FBBMBeatSequence CompiledSeq = Merchant->GetCurrentBeatSequence();
-	TestEqual(TEXT("합성된 시퀀스는 8비트여야 함"), CompiledSeq.Beats.Num(), 8);
+	TestEqual(TEXT("합성된 시퀀스는 4비트여야 함"), CompiledSeq.Beats.Num(), 4);
 	TestEqual(TEXT("합성된 시퀀스는 총 2개의 EffectRange를 포함해야 함"), CompiledSeq.EffectRanges.Num(), 2);
 	TestEqual(TEXT("합성된 시퀀스는 총 2개의 AnimLayerRange를 포함해야 함"), CompiledSeq.AnimLayerRanges.Num(), 2);
 
@@ -1087,16 +1144,16 @@ bool FBBMCombatantPlayerBeatSequenceTest::RunTest(const FString& Parameters)
 	// 소모품 아이템 인벤토리 슬롯 완전 소멸 검증
 	TestEqual(TEXT("소모품 아이템 StackB는 인벤토리에서 완전 제거되어 슬롯 검색 불가여야 함"), Inventory->GetItemStackRootSlot(StackB), static_cast<int32>(INDEX_NONE));
 
-	// 5. GDD 4.1 8비트 초과 Overflow 규칙 검증:
+	// 5. 최대 비트(4비트) 초과 Overflow 규칙 검증:
 	// 앞선 단계에서 StackA(장비)는 UsedEquipmentStorage로 이관되고, StackB(소모품)는 소멸되었음.
-	// 이제 슬롯 0에 4비트 무기 W1, 슬롯 4에 4비트 무기 W2를 배치하여 8비트를 꽉 채움.
+	// 이제 슬롯 0에 2비트 무기 W1, 슬롯 4에 2비트 무기 W2를 배치하여 4비트를 꽉 채움.
 	UBBMItemDefinition* WeaponDef1 = NewObject<UBBMItemDefinition>();
 	WeaponDef1->ItemTypeTag = BBMItemTypeTags::Item_Weapon;
 	TArray<FIntPoint> ShapeW1;
-	for (int32 i = 0; i < 4; ++i) { ShapeW1.Add(FIntPoint(i, 0)); }
+	for (int32 i = 0; i < 2; ++i) { ShapeW1.Add(FIntPoint(i, 0)); }
 	WeaponDef1->Shape = FDISTileShape(ShapeW1);
-	WeaponDef1->BeatSequence.Beats.SetNum(4);
-	WeaponDef1->BeatSequence.EffectRanges.Add(FBBMBeatEffectRange(0, 4));
+	WeaponDef1->BeatSequence.Beats.SetNum(2);
+	WeaponDef1->BeatSequence.EffectRanges.Add(FBBMBeatEffectRange(0, 2));
 
 	UBBMItemEntry* EntryW1 = NewObject<UBBMItemEntry>();
 	EntryW1->InitializeEntry(WeaponDef1);
@@ -1106,10 +1163,10 @@ bool FBBMCombatantPlayerBeatSequenceTest::RunTest(const FString& Parameters)
 	UBBMItemDefinition* WeaponDef2 = NewObject<UBBMItemDefinition>();
 	WeaponDef2->ItemTypeTag = BBMItemTypeTags::Item_Weapon;
 	TArray<FIntPoint> ShapeW2;
-	for (int32 i = 0; i < 4; ++i) { ShapeW2.Add(FIntPoint(i, 1)); }
+	for (int32 i = 0; i < 2; ++i) { ShapeW2.Add(FIntPoint(i, 0)); }
 	WeaponDef2->Shape = FDISTileShape(ShapeW2);
-	WeaponDef2->BeatSequence.Beats.SetNum(4);
-	WeaponDef2->BeatSequence.EffectRanges.Add(FBBMBeatEffectRange(0, 4));
+	WeaponDef2->BeatSequence.Beats.SetNum(2);
+	WeaponDef2->BeatSequence.EffectRanges.Add(FBBMBeatEffectRange(0, 2));
 
 	UBBMItemEntry* EntryW2 = NewObject<UBBMItemEntry>();
 	EntryW2->InitializeEntry(WeaponDef2);
@@ -1119,25 +1176,30 @@ bool FBBMCombatantPlayerBeatSequenceTest::RunTest(const FString& Parameters)
 	Inventory->SetSlotItemStack(0, StackW1);
 	Inventory->SetSlotItemStack(4, StackW2);
 
-	// 8비트를 채운 상태에서 5비트 아이템 C를 슬롯 8에 추가 배치
+	// 4비트를 채운 상태에서 3비트 아이템 C를 슬롯 8에 추가 배치 (상대 좌표 Row 0)
 	UBBMItemDefinition* ItemDefC = NewObject<UBBMItemDefinition>();
 	TArray<FIntPoint> ShapeC;
-	for (int32 i = 0; i < 5; ++i) { ShapeC.Add(FIntPoint(i % 4, 2 + (i / 4))); }
+	for (int32 i = 0; i < 3; ++i) { ShapeC.Add(FIntPoint(i, 0)); }
 	ItemDefC->Shape = FDISTileShape(ShapeC);
-	ItemDefC->BeatSequence.Beats.SetNum(5);
-	ItemDefC->BeatSequence.EffectRanges.Add(FBBMBeatEffectRange(0, 5));
+	ItemDefC->BeatSequence.Beats.SetNum(3);
+	ItemDefC->BeatSequence.EffectRanges.Add(FBBMBeatEffectRange(0, 3));
 
 	UBBMItemEntry* EntryC = NewObject<UBBMItemEntry>();
 	EntryC->InitializeEntry(ItemDefC);
 	UDISItemStack* StackC = NewObject<UDISItemStack>();
 	StackC->PushEntry(EntryC);
 
-	Inventory->SetSlotItemStack(8, StackC);
+	TestTrue(TEXT("Overflow 아이템 StackC 슬롯 8 배치 성공 검증"), Inventory->SetSlotItemStack(8, StackC).bSuccess);
 
 	// GenerateBeatSequenceFromInventory() 직접 호출로 갱신 및 캐시 검증
 	const FBBMBeatSequence OverflowSeq = Merchant->GenerateBeatSequenceFromInventory();
-	TestEqual(TEXT("8비트 초과 시 Overflow 아이템은 제외되어 여전히 2개 범위만 유지되어야 함"), OverflowSeq.EffectRanges.Num(), 2);
+	TestEqual(TEXT("4비트 초과 시 Overflow 아이템은 제외되어 여전히 2개 범위만 유지되어야 함"), OverflowSeq.EffectRanges.Num(), 2);
 	TestEqual(TEXT("GetCurrentBeatSequence도 동일하게 2개 범위 캐시를 반환해야 함"), Merchant->GetCurrentBeatSequence().EffectRanges.Num(), 2);
+
+	// 무기 W1, W2는 UsedItemStorage로 이관되고 Overflow 아이템 C는 배낭에 유지되어야 함
+	TestTrue(TEXT("발동 무기 StackW1은 UsedItemStorage로 이관되어야 함"), Merchant->GetInventoryComponent()->IsItemArchivedInUsedStorage(StackW1));
+	TestTrue(TEXT("발동 무기 StackW2는 UsedItemStorage로 이관되어야 함"), Merchant->GetInventoryComponent()->IsItemArchivedInUsedStorage(StackW2));
+	TestEqual(TEXT("Overflow 아이템 StackC는 배낭 슬롯 8에 그대로 유지되어야 함"), Inventory->GetItemStackRootSlot(StackC), 8);
 
 	return true;
 }
@@ -1613,8 +1675,9 @@ bool FBBMCombatantAnimInstanceMappingTest::RunTest(const FString& Parameters)
 	FBBMBeatAnimLayerRange ValidRangeWithTag(0, 2, SwordLayerTag);
 	TestTrue(TEXT("0~2 비트 및 유효 태그 소유 시 AnimLayerRange는 IsValid() true여야 함"), ValidRangeWithTag.IsValid());
 
-	FBBMBeatAnimLayerRange InvalidRangeOutOfBounds(0, 9, SwordLayerTag);
-	TestFalse(TEXT("EndBeat가 8을 초과하면 IsValid() false여야 함"), InvalidRangeOutOfBounds.IsValid());
+	const int32 MaxBeats = UBBMGlobalSettings::GetMaxBeatsPerTurn();
+	FBBMBeatAnimLayerRange InvalidRangeOutOfBounds(0, MaxBeats + 1, SwordLayerTag);
+	TestFalse(TEXT("EndBeat가 MaxBeatsPerTurn을 초과하면 IsValid() false여야 함"), InvalidRangeOutOfBounds.IsValid());
 
 	// 2. UBBMCombatantAnimInstance 태그 조회 검증 (UAnimInstance의 Within = SkeletalMeshComponent 규격 준수)
 	USkeletalMeshComponent* DummyMesh = NewObject<USkeletalMeshComponent>();
@@ -1657,6 +1720,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FBBMCombatManagerCenterPointLayoutTest::RunTest(const FString& Parameters)
 {
+	FBBMScopedGlobalBeatSettings ScopedSettings;
+	ScopedSettings.Apply(4, 2.0f, 2, 2);
+
 	FBBMScopedTestWorld TestWorld;
 	TestNotNull(TEXT("테스트 월드 유효 검증"), TestWorld.World);
 	if (TestWorld.World == nullptr)
@@ -1706,7 +1772,7 @@ bool FBBMCombatManagerCenterPointLayoutTest::RunTest(const FString& Parameters)
 	if (TileMap != nullptr)
 	{
 		TestEqual(TEXT("타일 맵 액터의 위치는 중앙점 위치와 일치해야 함"), TileMap->GetActorLocation(), CenterLoc);
-		TestEqual(TEXT("타일 ISM 컴포넌트의 인스턴스 수는 총 6개(아군 3 + 적군 3)여야 함"), TileMap->GetTileISMComponent()->GetInstanceCount(), 6);
+		TestEqual(TEXT("타일 ISM 컴포넌트의 인스턴스 수는 중앙 2칸 포함 총 8개여야 함"), TileMap->GetTileISMComponent()->GetInstanceCount(), 8);
 	}
 
 	// 4. 플레이어 상인(아군) 위치 및 회전 검증 (중앙점에서 -LineForward 방향으로 180cm, 적을 바라봄)
@@ -1770,7 +1836,7 @@ bool FBBMCombatManagerCenterPointLayoutTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-// 27. ABBM1DTileMapActor 타일 및 슬롯 트랜스폼 검증
+// 27. ABBM1DTileMapActor 타일 및 슬롯 트랜스폼 검증 (좌3 + 중앙2 + 우3 = 8타일 및 수동 레이아웃)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FBBM1DTileMapActorTest,
 	"DIS.BBM.Combat.1DTileMapActor",
@@ -1779,6 +1845,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FBBM1DTileMapActorTest::RunTest(const FString& Parameters)
 {
+	FBBMScopedGlobalBeatSettings ScopedSettings;
+	ScopedSettings.Apply(4, 2.0f, 2, 2);
+
 	FBBMScopedTestWorld TestWorld;
 	if (TestWorld.World == nullptr)
 	{
@@ -1802,11 +1871,13 @@ bool FBBM1DTileMapActorTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
-	// 1. 기본 설정 및 슬롯 수 검증
+	// 1. 기본 설정(4비트 * 2배 = 8타일, 중앙 2칸, 좌3 + 우3) 및 슬롯 수 검증
 	TestEqual(TEXT("아군 슬롯 수는 3이어야 함"), TileMap->GetSlotCount(EBBMCombatLane::AllyLane), 3);
 	TestEqual(TEXT("적군 슬롯 수는 3이어야 함"), TileMap->GetSlotCount(EBBMCombatLane::EnemyLane), 3);
+	TestEqual(TEXT("중앙 제한 타일 수는 2여야 함"), TileMap->GetCenterReservedTileCount(), 2);
+	TestEqual(TEXT("전체 물리 타일 수는 8이어야 함"), TileMap->GetTotalTileCount(), 8);
 	TestNotNull(TEXT("TileISMComponent 유효 검증"), TileMap->GetTileISMComponent());
-	TestEqual(TEXT("기본 생성 시 총 6개의 타일 인스턴스가 생성되어야 함"), TileMap->GetTileISMComponent()->GetInstanceCount(), 6);
+	TestEqual(TEXT("기본 생성 시 중앙 포함 총 8개의 타일 인스턴스가 생성되어야 함"), TileMap->GetTileISMComponent()->GetInstanceCount(), 8);
 
 	// 2. 슬롯 트랜스폼 대칭성 검증 (CenterOffset = 180, SlotSpacing = 120, TileSize.Z = 10 -> Z오프셋 = 5)
 	const FTransform AllySlot0 = TileMap->GetSlotTransform(EBBMCombatLane::AllyLane, 0);
@@ -1819,22 +1890,561 @@ bool FBBM1DTileMapActorTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("아군 회전은 0도(적 방향)여야 함"), AllySlot0.GetRotation().Rotator().Yaw, 0.0);
 	TestEqual(TEXT("적군 회전은 180도(아군 방향)여야 함"), FMath::Abs(EnemySlot0.GetRotation().Rotator().Yaw), 180.0);
 
+	// 물리 중앙 빈 공간 타일(Index 3, 4) 위치 검증 (-60, +60)
+	TestEqual(TEXT("중앙 좌측 타일(Tile 3) X는 500 - 60 이어야 함"), TileMap->GetPhysicalTileTransform(3).GetLocation().X, 500.0 - 60.0);
+	TestEqual(TEXT("중앙 우측 타일(Tile 4) X는 500 + 60 이어야 함"), TileMap->GetPhysicalTileTransform(4).GetLocation().X, 500.0 + 60.0);
+
 	// 3. 후열 슬롯(Index 2) 위치 검증 (Offset 180 + 2 * 120 = 420)
 	const FTransform AllySlot2 = TileMap->GetSlotTransform(EBBMCombatLane::AllyLane, 2);
 	const FTransform EnemySlot2 = TileMap->GetSlotTransform(EBBMCombatLane::EnemyLane, 2);
 	TestEqual(TEXT("아군 2번 슬롯 X는 500 - 420 이어야 함"), AllySlot2.GetLocation().X, 500.0 - 420.0);
 	TestEqual(TEXT("적군 2번 슬롯 X는 500 + 420 이어야 함"), EnemySlot2.GetLocation().X, 500.0 + 420.0);
 
-	// 4. 타일 크기 변경 후 RebuildTiles 검증
+	// 4. 수동 레이아웃 모드 및 타일 크기 변경 후 RebuildTiles 검증
+	TileMap->bUseGlobalArenaSettings = false;
+	TileMap->SlotsPerLane = 2;
+	TileMap->CenterReservedTileCount = 4;
 	TileMap->TileSize = FVector(200.0f, 200.0f, 20.0f);
-	TileMap->CenterOffset = 200.0f;
 	TileMap->RebuildTiles();
 
+	// 중앙 4칸 기준 최전방 오프셋: (4 + 1) * 0.5 * 120 = 300
 	const FTransform NewAllySlot0 = TileMap->GetSlotTransform(EBBMCombatLane::AllyLane, 0);
-	TestEqual(TEXT("새 CenterOffset 반영 확인"), NewAllySlot0.GetLocation().X, 500.0 - 200.0);
+	TestEqual(TEXT("수동 중앙 4칸 기준 아군 0번 슬롯 X 반영 확인"), NewAllySlot0.GetLocation().X, 500.0 - 300.0);
 	TestEqual(TEXT("새 타일 높이(20)에 따른 Z오프셋(10) 반영 확인"), NewAllySlot0.GetLocation().Z, 10.0);
+	TestEqual(TEXT("수동 모드 총 타일 인스턴스 수(2+4+2=8) 확인"), TileMap->GetTileISMComponent()->GetInstanceCount(), 8);
 
 	TileMap->Destroy();
+	return true;
+}
+
+// 28. UBBMGlobalSettings 비트 수·연출 시간·전장 타일 배수·중앙 제한 칸·누적 점등 종합 검증
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FBBMGlobalArenaAndBeatSettingsTest,
+	"DIS.BBM.Combat.GlobalArenaAndBeatSettings",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter
+)
+
+bool FBBMGlobalArenaAndBeatSettingsTest::RunTest(const FString& Parameters)
+{
+	FBBMScopedGlobalBeatSettings ScopedSettings;
+	ScopedSettings.Apply(4, 2.0f, 2, 2);
+
+	// 1. 기본 4비트 / 2.0초 / 2배 / 중앙 2칸 검증
+	TestEqual(TEXT("기본 MaxBeatsPerTurn은 4여야 함"), UBBMGlobalSettings::GetMaxBeatsPerTurn(), 4);
+	TestEqual(TEXT("기본 BeatDurationSeconds는 2.0초여야 함"), UBBMGlobalSettings::GetBeatDurationSeconds(), 2.0f, 0.001f);
+	TestEqual(TEXT("기본 4대 윈도우 1개 시간은 0.5초여야 함"), UBBMGlobalSettings::GetVisualWindowDurationSeconds(), 0.5f, 0.001f);
+	TestEqual(TEXT("기본 타일 배수는 2배여야 함"), UBBMGlobalSettings::GetArenaTilesPerBeatMultiplier(), 2);
+	TestEqual(TEXT("기본 총 물리 타일 수는 8이어야 함"), UBBMGlobalSettings::GetTotalArenaTileCount(), 8);
+
+	int32 TotalTiles = 0;
+	int32 AllySlots = 0;
+	int32 CenterReserved = 0;
+	int32 EnemySlots = 0;
+	UBBMGlobalSettings::GetArenaLayoutCounts(TotalTiles, AllySlots, CenterReserved, EnemySlots);
+	TestEqual(TEXT("기본 레이아웃 총 타일 8"), TotalTiles, 8);
+	TestEqual(TEXT("기본 레이아웃 아군 3칸"), AllySlots, 3);
+	TestEqual(TEXT("기본 레이아웃 중앙 2칸"), CenterReserved, 2);
+	TestEqual(TEXT("기본 레이아웃 적군 3칸"), EnemySlots, 3);
+
+	// 2. 타일 배수 상한 무제한 확장 검증 (4비트 * 3배 = 12타일)
+	ScopedSettings.Apply(4, 1.6f, 3, 2);
+	TestEqual(TEXT("윈도우 시간은 1.6 / 4 = 0.4초여야 함"), UBBMGlobalSettings::GetVisualWindowDurationSeconds(), 0.4f, 0.001f);
+	UBBMGlobalSettings::GetArenaLayoutCounts(TotalTiles, AllySlots, CenterReserved, EnemySlots);
+	TestEqual(TEXT("3배 설정 시 총 타일 12"), TotalTiles, 12);
+	TestEqual(TEXT("3배 설정 시 아군 5칸"), AllySlots, 5);
+	TestEqual(TEXT("3배 설정 시 중앙 2칸"), CenterReserved, 2);
+	TestEqual(TEXT("3배 설정 시 적군 5칸"), EnemySlots, 5);
+
+	// 3. 중앙 제한 칸이 총 타일 수를 초과할 때 Min 클램프 및 양측 최소 1칸 보장 검증
+	ScopedSettings.Apply(4, 2.0f, 2, 20);
+	UBBMGlobalSettings::GetArenaLayoutCounts(TotalTiles, AllySlots, CenterReserved, EnemySlots);
+	TestEqual(TEXT("과도한 제한 칸 입력 시 총 타일 8 유지"), TotalTiles, 8);
+	TestEqual(TEXT("아군 최소 1칸 보장"), AllySlots, 1);
+	TestEqual(TEXT("중앙 제한 칸은 최대 6칸으로 클램프"), CenterReserved, 6);
+	TestEqual(TEXT("적군 최소 1칸 보장"), EnemySlots, 1);
+
+	// 4. 홀수 제한 칸 입력 시 좌우 대칭 + 중앙 흡수 보정 검증 (Total=8, RawReserved=3 -> 2 + 4 + 2)
+	ScopedSettings.Apply(4, 2.0f, 2, 3);
+	UBBMGlobalSettings::GetArenaLayoutCounts(TotalTiles, AllySlots, CenterReserved, EnemySlots);
+	TestEqual(TEXT("홀수 입력 시 아군 대칭 2칸"), AllySlots, 2);
+	TestEqual(TEXT("홀수 입력 시 잔여 1칸 중앙 흡수 4칸"), CenterReserved, 4);
+	TestEqual(TEXT("홀수 입력 시 적군 대칭 2칸"), EnemySlots, 2);
+
+	// 5. 경계 방어: 0/음수 입력 시 안전 하한 클램프
+	ScopedSettings.Apply(0, 0.0f, 0, -5);
+	TestEqual(TEXT("MaxBeatsPerTurn <= 0 방어 최솟값 1"), UBBMGlobalSettings::GetMaxBeatsPerTurn(), 1);
+	TestEqual(TEXT("BeatDurationSeconds <= 0 방어 최솟값 0.1초"), UBBMGlobalSettings::GetBeatDurationSeconds(), 0.1f, 0.001f);
+	TestEqual(TEXT("Multiplier <= 0 방어 최솟값 1"), UBBMGlobalSettings::GetArenaTilesPerBeatMultiplier(), 1);
+
+	// 6. 우→좌 누적 점등 범위 및 ABBM1DTileMapActor 실시간 점등/초기화 검증
+	ScopedSettings.Apply(4, 2.0f, 2, 2);
+	int32 LitStart = INDEX_NONE;
+	int32 LitEnd = INDEX_NONE;
+	TestFalse(TEXT("비트 -1은 소등 상태(false)여야 함"), UBBMGlobalSettings::GetCumulativeLitTileRangeForBeat(-1, LitStart, LitEnd));
+	TestFalse(TEXT("비트 4는 범위 초과(false)여야 함"), UBBMGlobalSettings::GetCumulativeLitTileRangeForBeat(4, LitStart, LitEnd));
+
+	TestTrue(TEXT("1비트 누적 범위 [6, 7]"), UBBMGlobalSettings::GetCumulativeLitTileRangeForBeat(0, LitStart, LitEnd) && LitStart == 6 && LitEnd == 7);
+	TestTrue(TEXT("2비트 누적 범위 [4, 7]"), UBBMGlobalSettings::GetCumulativeLitTileRangeForBeat(1, LitStart, LitEnd) && LitStart == 4 && LitEnd == 7);
+	TestTrue(TEXT("3비트 누적 범위 [2, 7]"), UBBMGlobalSettings::GetCumulativeLitTileRangeForBeat(2, LitStart, LitEnd) && LitStart == 2 && LitEnd == 7);
+	TestTrue(TEXT("4비트 누적 범위 [0, 7]"), UBBMGlobalSettings::GetCumulativeLitTileRangeForBeat(3, LitStart, LitEnd) && LitStart == 0 && LitEnd == 7);
+
+	FBBMScopedTestWorld TestWorld;
+	TestNotNull(TEXT("테스트 월드 유효 검증"), TestWorld.World);
+	if (TestWorld.World != nullptr)
+	{
+		ABBM1DTileMapActor* TileMap = TestWorld.World->SpawnActor<ABBM1DTileMapActor>();
+		TestNotNull(TEXT("TileMap 액터 스폰 검증"), TileMap);
+		if (TileMap != nullptr)
+		{
+			TileMap->SetBeatLitProgress(1); // 2비트: Tile 4~7 점등
+			for (int32 TileIdx = 0; TileIdx < 8; ++TileIdx)
+			{
+				const bool bExpectedLit = (TileIdx >= 4 && TileIdx <= 7);
+				TestEqual(TEXT("2비트 누적 점등 상태(Tile 4~7) 일치 검증"), TileMap->IsTileLit(TileIdx), bExpectedLit);
+			}
+
+			TileMap->ClearAllLitTiles();
+			for (int32 TileIdx = 0; TileIdx < 8; ++TileIdx)
+			{
+				TestFalse(TEXT("ClearAllLitTiles 후 전 타일 소등 검증"), TileMap->IsTileLit(TileIdx));
+			}
+
+			TileMap->Destroy();
+		}
+
+		// 7. MaxBeatsPerTurn 동적 변경(6비트) 시 SimulateTurn 루프 연동 검증
+		ScopedSettings.Apply(6, 2.0f, 2, 2);
+		UBBMCombatManagerSubsystem* CombatMgr = TestWorld.World->GetSubsystem<UBBMCombatManagerSubsystem>();
+		TestNotNull(TEXT("CombatManagerSubsystem 유효 검증"), CombatMgr);
+		if (CombatMgr != nullptr)
+		{
+			ABBMCombatantBase* DummyAlly = TestWorld.SpawnCombatant();
+			ABBMCombatantBase* DummyEnemy = TestWorld.SpawnCombatant();
+			if (DummyAlly != nullptr && DummyEnemy != nullptr)
+			{
+				DummyAlly->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetMaxHealthAttribute(), 50.0f);
+				DummyAlly->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetHealthAttribute(), 50.0f);
+				DummyEnemy->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetMaxHealthAttribute(), 50.0f);
+				DummyEnemy->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetHealthAttribute(), 50.0f);
+				CombatMgr->AddCombatantToLane(EBBMCombatLane::AllyLane, DummyAlly);
+				CombatMgr->AddCombatantToLane(EBBMCombatLane::EnemyLane, DummyEnemy);
+
+				FBBMTurnVisualResult TurnResult;
+				CombatMgr->SimulateTurn(TurnResult);
+				TestEqual(TEXT("6비트 설정 시 SimulateTurn 결과는 6비트를 생성해야 함"), TurnResult.BeatResults.Num(), 6);
+
+				CombatMgr->ClearCurrentEncounter();
+				DummyAlly->Destroy();
+				DummyEnemy->Destroy();
+			}
+		}
+	}
+
+	return true;
+}
+
+// 29. UsedItemStorage 무기 보관 · 소모품 1스택 차감 · 전투 초기 위치 스냅샷 일괄 복원 검증
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FBBMUsedItemStorageAndInitialRestoreTest,
+	"DIS.BBM.Combat.UsedItemStorageAndInitialRestore",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter
+)
+
+bool FBBMUsedItemStorageAndInitialRestoreTest::RunTest(const FString& Parameters)
+{
+	FBBMScopedGlobalBeatSettings ScopedSettings;
+	ScopedSettings.Apply(4, 2.0f, 2, 2);
+
+	FBBMScopedTestWorld TestWorld;
+	if (TestWorld.World == nullptr)
+	{
+		return false;
+	}
+
+	ABBMPlayerMerchantBase* Merchant = TestWorld.World->SpawnActor<ABBMPlayerMerchantBase>();
+	TestNotNull(TEXT("Merchant 스폰 검증"), Merchant);
+	if (Merchant == nullptr)
+	{
+		return false;
+	}
+
+	UBBMInventoryDefinition* InvenDef = NewObject<UBBMInventoryDefinition>();
+	InvenDef->DefaultCapacity = 12;
+	InvenDef->MaxExpandableCapacity = 12;
+	InvenDef->LineBreakTileCount = 4;
+	InvenDef->ExtractionOrder = EBBMItemExtractionOrder::TopToBottom_LeftToRight;
+
+	UBBMPlayerCharacterDefinition* PlayerDef = NewObject<UBBMPlayerCharacterDefinition>();
+	PlayerDef->InventoryDefinition = InvenDef;
+	PlayerDef->PawnClass = ABBMPlayerMerchantBase::StaticClass();
+	Merchant->SetCharacterDefinition(PlayerDef);
+
+	UBBMInventoryComponent* InvenComp = Merchant->GetInventoryComponent();
+	UBBMInventory* Inventory = Merchant->GetInventory();
+	TestNotNull(TEXT("InvenComp 유효 검증"), InvenComp);
+	TestNotNull(TEXT("Inventory 유효 검증"), Inventory);
+	if (InvenComp == nullptr || Inventory == nullptr)
+	{
+		return false;
+	}
+
+	// 1. 4종 테스트 아이템 생성 (W1: 2칸 무기, P1: 1칸 3스택 소모품, E1: 1칸 장비, W2: 2칸 Overflow 무기)
+	// 헤드리스 테스트 환경에서 소모품 다중 스택 적재를 위해 UDISGlobalSettings 기본 프로파일을 임시 설정 후 종료 시 복원함
+	const FDISItemTypeProfile OriginalDefaultItemProfile = GetDefault<UDISGlobalSettings>()->DefaultItemProfile;
+	FDISItemTypeProfile StackableDefaultProfile = OriginalDefaultItemProfile;
+	StackableDefaultProfile.bOverrideCustomData = true;
+	StackableDefaultProfile.CustomData = TInstancedStruct<FDISItemTypeCustomData>::Make<FBBMItemTypeCustomData>(5, EBBMItemUsageRule::ConsumeOnUse);
+	GetMutableDefault<UDISGlobalSettings>()->DefaultItemProfile = StackableDefaultProfile;
+
+	auto CreateTestItem = [&](FGameplayTag InTypeTag, int32 InWidth, int32 InStackCount) -> UDISItemStack*
+	{
+		UBBMItemDefinition* Def = NewObject<UBBMItemDefinition>();
+		Def->ItemTypeTag = InTypeTag;
+		Def->bCanRotate = true;
+		TArray<FIntPoint> Points;
+		for (int32 i = 0; i < InWidth; ++i)
+		{
+			Points.Add(FIntPoint(i, 0));
+		}
+		Def->Shape = FDISTileShape(Points);
+		Def->BeatSequence.Beats.SetNum(InWidth);
+
+		UDISItemStack* Stack = NewObject<UDISItemStack>(Inventory);
+		for (int32 s = 0; s < InStackCount; ++s)
+		{
+			UBBMItemEntry* Entry = NewObject<UBBMItemEntry>(Stack);
+			Entry->InitializeEntry(Def);
+			Stack->PushEntry(Entry);
+		}
+		return Stack;
+	};
+
+	UDISItemStack* StackW1 = CreateTestItem(BBMItemTypeTags::Item_Weapon_OneHandSword, 2, 1);
+	UDISItemStack* StackP1 = CreateTestItem(BBMItemTypeTags::Item_Consumable_Potion, 1, 3);
+	GetMutableDefault<UDISGlobalSettings>()->DefaultItemProfile = OriginalDefaultItemProfile;
+	TestEqual(TEXT("초기 소모품 P1 적재 스택 수는 3이어야 함"), StackP1->GetStackCount(), 3);
+	UDISItemStack* StackE1 = CreateTestItem(BBMItemTypeTags::Item_Equipment_Shoes, 1, 1);
+	UDISItemStack* StackW2 = CreateTestItem(BBMItemTypeTags::Item_Weapon_Bow, 2, 1);
+
+	Inventory->SetSlotItemStack(0, StackW1); // Slot 0~1
+	Inventory->SetSlotItemStack(2, StackP1); // Slot 2 (3스택)
+	Inventory->SetSlotItemStack(3, StackE1); // Slot 3
+	Inventory->SetSlotItemStack(4, StackW2); // Slot 4~5
+
+	// 2. 방어 경로: ArchiveUsedItem null / 미배치 스택 거부
+	TestFalse(TEXT("ArchiveUsedItem(nullptr)는 false여야 함"), InvenComp->ArchiveUsedItem(nullptr));
+	UDISItemStack* UnplacedStack = CreateTestItem(BBMItemTypeTags::Item_Weapon, 1, 1);
+	TestFalse(TEXT("미배치 스택 ArchiveUsedItem은 false여야 함"), InvenComp->ArchiveUsedItem(UnplacedStack));
+
+	// 3. 전투 시작 초기 위치 스냅샷 기록
+	InvenComp->CaptureInitialItemPlacements();
+
+	// 4. 턴 비트 시퀀스 생성: W1(2)+P1(1)+E1(1)=4비트 사용, W2(2)는 Overflow로 배낭 잔존
+	Merchant->UpdateBeatSequence();
+
+	TestTrue(TEXT("사용된 무기 W1은 UsedItemStorage로 이관되어야 함"), InvenComp->IsItemArchivedInUsedStorage(StackW1));
+	TestFalse(TEXT("중복 ArchiveUsedItem(W1)은 false여야 함"), InvenComp->ArchiveUsedItem(StackW1));
+	TestEqual(TEXT("UsedItemStorage 수량은 1이어야 함"), InvenComp->GetUsedItemCount(), 1);
+
+	TestEqual(TEXT("소모품 P1은 3스택에서 1스택만 차감되어 2스택이 남아야 함"), StackP1->GetStackCount(), 2);
+	TestEqual(TEXT("소모품 P1은 여전히 슬롯 2에 남아있어야 함"), Inventory->GetItemStackRootSlot(StackP1), 2);
+
+	TestTrue(TEXT("장비 E1은 UsedEquipmentStorage로 이관되어야 함"), InvenComp->IsEquipmentArchived(StackE1));
+	TestEqual(TEXT("Overflow 무기 W2는 배낭 슬롯 4에 남아있어야 함"), Inventory->GetItemStackRootSlot(StackW2), 4);
+
+	// 5. 플레이어가 준비 중 W2를 고의로 W1의 초기 자리(슬롯 0)로 회전 이동했다고 가정
+	Inventory->ClearItemStack(StackW2);
+	StackW2->SetRotation(EDISItemRotation::Rotate90);
+	Inventory->SetSlotItemStack(0, StackW2);
+	TestEqual(TEXT("이동 후 W2는 슬롯 0에 배치됨"), Inventory->GetItemStackRootSlot(StackW2), 0);
+
+	// 6. 리롤 초기 위치 복원 실행: W1과 W2 모두 초기 슬롯으로 충돌 없이 복귀, E1은 UsedEquipmentStorage 유지
+	TArray<UDISItemStack*> FailedList;
+	const int32 RestoredWeapons = InvenComp->RestoreUsedItemsAndInventoryToInitialPositions(FailedList);
+	TestEqual(TEXT("실패한 복원 아이템이 없어야 함"), FailedList.Num(), 0);
+	TestEqual(TEXT("UsedItemStorage에서 복원된 무기 수는 1개여야 함"), RestoredWeapons, 1);
+	TestEqual(TEXT("복원 후 UsedItemStorage는 비어있어야 함"), InvenComp->GetUsedItemCount(), 0);
+
+	TestEqual(TEXT("무기 W1이 초기 슬롯 0으로 복원되어야 함"), Inventory->GetItemStackRootSlot(StackW1), 0);
+	TestEqual(TEXT("무기 W1의 초기 회전 Rotate0 복원 검증"), StackW1->GetRotation(), EDISItemRotation::Rotate0);
+	TestEqual(TEXT("기존 배낭 무기 W2도 초기 슬롯 4로 복원되어야 함"), Inventory->GetItemStackRootSlot(StackW2), 4);
+	TestEqual(TEXT("기존 배낭 무기 W2의 초기 회전 Rotate0 복원 검증"), StackW2->GetRotation(), EDISItemRotation::Rotate0);
+	TestEqual(TEXT("소모품 P1은 초기 슬롯 2에 2스택 상태로 유지되어야 함"), Inventory->GetItemStackRootSlot(StackP1), 2);
+	TestEqual(TEXT("소모품 P1 잔여 스택 2 확인"), StackP1->GetStackCount(), 2);
+
+	TestTrue(TEXT("장비 E1은 리롤 복원 대상이 아니므로 UsedEquipmentStorage에 그대로 남아야 함"), InvenComp->IsEquipmentArchived(StackE1));
+	TestEqual(TEXT("장비 E1은 배낭에 배치되지 않아야 함"), Inventory->GetItemStackRootSlot(StackE1), static_cast<int32>(INDEX_NONE));
+
+	Merchant->Destroy();
+	return true;
+}
+
+// 30. 리롤(1턴 휴식) 시뮬레이션 통합 및 전투 승리 시 UsedItemStorage 무기 복원 검증
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FBBMRerollTurnAndVictoryWeaponRestoreTest,
+	"DIS.BBM.Combat.RerollTurnAndVictoryWeaponRestore",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter
+)
+
+bool FBBMRerollTurnAndVictoryWeaponRestoreTest::RunTest(const FString& Parameters)
+{
+	FBBMScopedGlobalBeatSettings ScopedSettings;
+	ScopedSettings.Apply(4, 2.0f, 2, 2);
+
+	FBBMScopedTestWorld TestWorld;
+	if (TestWorld.World == nullptr)
+	{
+		return false;
+	}
+
+	UBBMCombatManagerSubsystem* CombatMgr = TestWorld.World->GetSubsystem<UBBMCombatManagerSubsystem>();
+	TestNotNull(TEXT("CombatManagerSubsystem 유효 검증"), CombatMgr);
+	if (CombatMgr == nullptr)
+	{
+		return false;
+	}
+
+	ABBMPlayerMerchantBase* Merchant = TestWorld.World->SpawnActor<ABBMPlayerMerchantBase>();
+	ABBMAICombatantBase* Monster = TestWorld.World->SpawnActor<ABBMAICombatantBase>();
+	TestNotNull(TEXT("Merchant 스폰 검증"), Merchant);
+	TestNotNull(TEXT("Monster 스폰 검증"), Monster);
+	if (Merchant == nullptr || Monster == nullptr)
+	{
+		return false;
+	}
+
+	// 1. 플레이어 배낭(12칸) 및 2칸 공격 무기 W1 + 1칸 장비 E1 준비
+	UBBMInventoryDefinition* InvenDef = NewObject<UBBMInventoryDefinition>();
+	InvenDef->DefaultCapacity = 12;
+	InvenDef->MaxExpandableCapacity = 12;
+	InvenDef->LineBreakTileCount = 4;
+	InvenDef->ExtractionOrder = EBBMItemExtractionOrder::TopToBottom_LeftToRight;
+
+	UBBMPlayerCharacterDefinition* PlayerDef = NewObject<UBBMPlayerCharacterDefinition>();
+	PlayerDef->InventoryDefinition = InvenDef;
+	PlayerDef->PawnClass = ABBMPlayerMerchantBase::StaticClass();
+	Merchant->SetCharacterDefinition(PlayerDef);
+
+	Merchant->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetMaxHealthAttribute(), 100.0f);
+	Merchant->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetHealthAttribute(), 100.0f);
+	Merchant->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetArmorAttribute(), 0.0f);
+	Merchant->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetTurnArmorAttribute(), 0.0f);
+
+	// 2칸 무기: 비트 0에 20 피해
+	UBBMItemDefinition* WeaponDef = NewObject<UBBMItemDefinition>();
+	WeaponDef->ItemTypeTag = BBMItemTypeTags::Item_Weapon_OneHandSword;
+	WeaponDef->Shape = FDISTileShape({ FIntPoint(0, 0), FIntPoint(1, 0) });
+	WeaponDef->BeatSequence.Beats.SetNum(2);
+	WeaponDef->BeatSequence.Beats[0].Actions.Add(TInstancedStruct<FBBMBeatAction>::Make<FBBMCombatAction>(EBBMActionCategory::Damage, EBBMTargetScope::EnemyFrontline, 0.0f, 20.0f));
+	UBBMItemEntry* WeaponEntry = NewObject<UBBMItemEntry>();
+	WeaponEntry->InitializeEntry(WeaponDef);
+	UDISItemStack* WeaponStack = NewObject<UDISItemStack>();
+	WeaponStack->PushEntry(WeaponEntry);
+	Merchant->GetInventory()->SetSlotItemStack(0, WeaponStack);
+
+	// 1칸 장비: 빈 비트
+	UBBMItemDefinition* EquipDef = NewObject<UBBMItemDefinition>();
+	EquipDef->ItemTypeTag = BBMItemTypeTags::Item_Equipment_Gloves;
+	EquipDef->Shape = FDISTileShape({ FIntPoint(0, 0) });
+	EquipDef->BeatSequence.Beats.SetNum(1);
+	UBBMItemEntry* EquipEntry = NewObject<UBBMItemEntry>();
+	EquipEntry->InitializeEntry(EquipDef);
+	UDISItemStack* EquipStack = NewObject<UDISItemStack>();
+	EquipStack->PushEntry(EquipEntry);
+	Merchant->GetInventory()->SetSlotItemStack(2, EquipStack);
+
+	// 2. 몬스터 정의 (체력 100, 비트 0에 10 피해 반격 패턴)
+	UBBMAICombatantDefinition* AIDef = NewObject<UBBMAICombatantDefinition>();
+	AIDef->DefaultTeam = EBBMTeamType::Monster;
+	AIDef->TableKeyName = FName(TEXT("Player")); // 테스트용 전역 테이블 미등록 키 에러 방지
+	FBBMAIBeatSequence Pattern;
+	Pattern.PatternName = FName(TEXT("GoblinPoke"));
+	Pattern.SelectionWeight = 1.0f;
+	Pattern.Sequence.Beats.SetNum(4);
+	Pattern.Sequence.Beats[0].Actions.Add(TInstancedStruct<FBBMBeatAction>::Make<FBBMCombatAction>(EBBMActionCategory::Damage, EBBMTargetScope::EnemyFrontline, 0.0f, 10.0f));
+	AIDef->PatternPool.Add(Pattern);
+	Monster->SetCharacterDefinition(AIDef);
+	Monster->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetMaxHealthAttribute(), 100.0f);
+	Monster->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetHealthAttribute(), 100.0f);
+	Monster->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetArmorAttribute(), 0.0f);
+	Monster->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetTurnArmorAttribute(), 0.0f);
+	Monster->UpdateBeatSequence();
+
+	// 3. 전투 진형 초기화 (이 시점에 배낭 초기 위치 스냅샷 자동 캡처)
+	CombatMgr->InitializeBattleFormation(Merchant, { Monster });
+	TestTrue(TEXT("전투 시작 시 가용 아이템 존재 확인"), CombatMgr->CanPlayerExecuteNormalTurn());
+
+	// 4. 1턴 일반 시뮬레이션: 무기 W1 사용(적 체력 100->80) + 적 반격(플레이어 100->90) -> W1/E1 모두 보관소 이관
+	FBBMTurnVisualResult NormalTurnResult;
+	TestTrue(TEXT("1턴 일반 SimulateTurn 성공"), CombatMgr->SimulateTurn(NormalTurnResult));
+	TestEqual(TEXT("적 체력은 80으로 감소해야 함"), Monster->GetAttributeSet()->GetHealth(), 80.0f, 0.01f);
+	TestEqual(TEXT("플레이어 체력은 90으로 감소해야 함"), Merchant->GetAttributeSet()->GetHealth(), 90.0f, 0.01f);
+	TestTrue(TEXT("무기 W1이 UsedItemStorage로 이관되어야 함"), Merchant->GetInventoryComponent()->IsItemArchivedInUsedStorage(WeaponStack));
+	TestTrue(TEXT("장비 E1이 UsedEquipmentStorage로 이관되어야 함"), Merchant->GetInventoryComponent()->IsEquipmentArchived(EquipStack));
+	TestFalse(TEXT("모든 아이템 소진 시 CanPlayerExecuteNormalTurn은 false여야 함"), CombatMgr->CanPlayerExecuteNormalTurn());
+
+	// 5. 2턴 리롤(1턴 휴식) 실행: 플레이어 공격 없음(적 체력 80 유지), 적만 공격(플레이어 90->80), 종료 후 W1 복원 / E1 유지
+	FBBMTurnVisualResult RerollResult;
+	TArray<UDISItemStack*> FailedWeapons;
+	TestTrue(TEXT("2턴 ExecuteRerollTurn 성공"), CombatMgr->ExecuteRerollTurn(RerollResult, FailedWeapons));
+	TestEqual(TEXT("리롤 복원 실패 무기 0건"), FailedWeapons.Num(), 0);
+	TestEqual(TEXT("리롤 중 플레이어는 공격하지 않아 적 체력 80 유지"), Monster->GetAttributeSet()->GetHealth(), 80.0f, 0.01f);
+	TestEqual(TEXT("리롤 중 적은 정상 행동하여 플레이어 체력 90->80 감소"), Merchant->GetAttributeSet()->GetHealth(), 80.0f, 0.01f);
+	TestEqual(TEXT("리롤 턴 결과 StatusTickResult가 정상 초기화·수집됨(4비트)"), RerollResult.BeatResults.Num(), 4);
+
+	TestEqual(TEXT("리롤 종료 후 무기 W1이 초기 슬롯 0으로 복원되어야 함"), Merchant->GetInventory()->GetItemStackRootSlot(WeaponStack), 0);
+	TestFalse(TEXT("복원 후 UsedItemStorage는 비어야 함"), Merchant->GetInventoryComponent()->HasUsedItems());
+	TestTrue(TEXT("장비 E1은 리롤 후에도 UsedEquipmentStorage에 유지되어야 함"), Merchant->GetInventoryComponent()->IsEquipmentArchived(EquipStack));
+	TestTrue(TEXT("무기 복원 후 CanPlayerExecuteNormalTurn은 다시 true여야 함"), CombatMgr->CanPlayerExecuteNormalTurn());
+
+	// 6. 적 체력을 15로 낮추고 승리 시: W1은 다시 배낭 초기 슬롯 0으로 자동 복원, E1은 OnCombatVictory로 전달되어야 함
+	bool bVictoryFired = false;
+	TArray<UDISItemStack*> VictoryUsedEquipment;
+	CombatMgr->OnCombatVictoryNative.AddLambda([&](const TArray<UDISItemStack*>& InUsedEquipment, const TArray<FPrimaryAssetId>& InRewardIds)
+	{
+		bVictoryFired = true;
+		VictoryUsedEquipment = InUsedEquipment;
+	});
+
+	Monster->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetHealthAttribute(), 15.0f);
+	FBBMTurnVisualResult VictoryTurnResult;
+	TestTrue(TEXT("3턴 승리 SimulateTurn 성공"), CombatMgr->SimulateTurn(VictoryTurnResult));
+	TestTrue(TEXT("전투 승리 델리게이트 발동 검증"), bVictoryFired);
+	TestEqual(TEXT("승리 시 UsedItemStorage 무기가 초기 슬롯 0으로 복원되어야 함"), Merchant->GetInventory()->GetItemStackRootSlot(WeaponStack), 0);
+	TestFalse(TEXT("승리 후 UsedItemStorage는 비어야 함"), Merchant->GetInventoryComponent()->HasUsedItems());
+	TestTrue(TEXT("승리 델리게이트에 장비 E1이 전달되어야 함"), VictoryUsedEquipment.Contains(EquipStack));
+
+	CombatMgr->ClearCurrentEncounter();
+	CombatMgr->Deinitialize();
+	Merchant->Destroy();
+	Monster->Destroy();
+	return true;
+}
+
+// 31. ABBM1DTileMapActor 머티리얼 오버레이 파라미터 및 타이머 기반 4윈도우 연출 재생기 검증
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FBBMTileOverlayAndVisualPlaybackTimerTest,
+	"DIS.BBM.Combat.TileOverlayAndVisualPlaybackTimer",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter
+)
+
+bool FBBMTileOverlayAndVisualPlaybackTimerTest::RunTest(const FString& Parameters)
+{
+	FBBMScopedGlobalBeatSettings ScopedSettings;
+	ScopedSettings.Apply(4, 2.0f, 2, 2); // 비트당 2.0초 -> 윈도우당 0.5초
+
+	FBBMScopedTestWorld TestWorld;
+	if (TestWorld.World == nullptr)
+	{
+		return false;
+	}
+
+	UBBMCombatManagerSubsystem* CombatMgr = TestWorld.World->GetSubsystem<UBBMCombatManagerSubsystem>();
+	TestNotNull(TEXT("CombatManagerSubsystem 유효 검증"), CombatMgr);
+	if (CombatMgr == nullptr)
+	{
+		return false;
+	}
+
+	// 1. 머티리얼 오버레이 파라미터 커스터마이징 검증
+	UBBMCombatEncounterDefinition* DummyEncounterDef = NewObject<UBBMCombatEncounterDefinition>();
+	DummyEncounterDef->EncounterType = EBBMEncounterType::Combat;
+	FBBMRuntimeCombatEncounterData RuntimeEncData;
+	RuntimeEncData.EncounterDefinition = DummyEncounterDef;
+	CombatMgr->SetupEncounter(&RuntimeEncData, nullptr, nullptr);
+
+	ABBM1DTileMapActor* TileMap = CombatMgr->GetActiveTileMapActor();
+	TestNotNull(TEXT("SetupEncounter 후 ActiveTileMapActor 스폰 검증"), TileMap);
+	if (TileMap == nullptr)
+	{
+		return false;
+	}
+
+	TileMap->LitOverlayColor = FLinearColor::Green;
+	TileMap->UnlitOverlayColor = FLinearColor::Black;
+	TileMap->LitOverlayColorParameterName = FName(TEXT("CustomLitOverlay"));
+	TileMap->UnlitOverlayColorParameterName = FName(TEXT("CustomUnlitOverlay"));
+	TileMap->ApplyOverlayColorsToMaterial();
+
+	TestNotNull(TEXT("Dynamic Material Instance가 생성되어 있어야 함"), TileMap->GetTileMaterialInstance());
+	TestEqual(TEXT("LitOverlayColor 프로퍼티 저장 검증"), TileMap->LitOverlayColor, FLinearColor::Green);
+	TestEqual(TEXT("UnlitOverlayColor 프로퍼티 저장 검증"), TileMap->UnlitOverlayColor, FLinearColor::Black);
+	TestEqual(TEXT("파라미터 이름 변경 저장 검증"), TileMap->LitOverlayColorParameterName, FName(TEXT("CustomLitOverlay")));
+
+	// 2. 2비트(각 4윈도우 = 총 8윈도우 + StatusTick + TurnEnd = 10스텝) 연출 결과 구성
+	FBBMTurnVisualResult TurnResult;
+	for (int32 BeatIdx = 0; BeatIdx < 2; ++BeatIdx)
+	{
+		FBBMBeatResult BeatRes;
+		BeatRes.BeatIndex = BeatIdx;
+		for (int32 WinIdx = 0; WinIdx < 4; ++WinIdx)
+		{
+			FBBMVisualWindowResult WinRes;
+			WinRes.VisualWindow = static_cast<EBBMVisualWindow>(WinIdx);
+			BeatRes.WindowResults.Add(WinRes);
+		}
+		TurnResult.BeatResults.Add(BeatRes);
+	}
+
+	int32 StepCallbackCount = 0;
+	int32 LastBeatSeen = -999;
+	bool bFinishedFired = false;
+
+	CombatMgr->OnVisualWindowStepNative.AddLambda([&](int32 BeatIndex, EBBMVisualWindow VisualWindow, const FBBMVisualWindowResult& WindowResult)
+	{
+		++StepCallbackCount;
+		LastBeatSeen = BeatIndex;
+	});
+	CombatMgr->OnTurnVisualPlaybackFinishedNative.AddLambda([&]()
+	{
+		bFinishedFired = true;
+	});
+
+	// 3. 타이머 재생 시작 -> t=0 즉시 Beat 0 / Window 0 진입 & Tile 6~7 점등 확인
+	TestTrue(TEXT("StartTurnVisualPlayback 시작 성공"), CombatMgr->StartTurnVisualPlayback(TurnResult));
+	TestTrue(TEXT("재생 중 IsVisualPlaybackActive == true"), CombatMgr->IsVisualPlaybackActive());
+	TestEqual(TEXT("시작 즉시 스텝 1회(Beat 0, Window 0) 실행"), StepCallbackCount, 1);
+	TestEqual(TEXT("시작 즉시 Beat 0 통지 확인"), LastBeatSeen, 0);
+	TestFalse(TEXT("1비트 점등 시 Tile 5는 소등"), TileMap->IsTileLit(5));
+	TestTrue(TEXT("1비트 점등 시 Tile 6은 점등"), TileMap->IsTileLit(6));
+	TestTrue(TEXT("1비트 점등 시 Tile 7은 점등"), TileMap->IsTileLit(7));
+
+	// 4. 0.5초 x 4프레임 틱 = Beat 1 진입 -> Tile 4~7 누적 점등 확인 (SetTimer 첫 틱에 PendingTimerSet이 ActiveHeap으로 활성화되므로 1프레임 선행 플러시)
+	++GFrameCounter;
+	TestWorld.World->GetTimerManager().Tick(0.001f);
+	for (int32 i = 0; i < 4; ++i)
+	{
+		++GFrameCounter;
+		TestWorld.World->GetTimerManager().Tick(0.51f);
+	}
+	TestEqual(TEXT("2.0초 경과 후 Beat 1 진입 확인"), LastBeatSeen, 1);
+	TestFalse(TEXT("2비트 점등 시 Tile 3은 소등"), TileMap->IsTileLit(3));
+	for (int32 TileIdx = 4; TileIdx <= 7; ++TileIdx)
+	{
+		TestTrue(TEXT("2비트 누적 점등 시 Tile 4~7 모두 점등"), TileMap->IsTileLit(TileIdx));
+	}
+
+	// 5. 남은 윈도우 + StatusTick + TurnEnd까지 진행 -> 완료 후 일괄 소등 확인
+	for (int32 i = 0; i < 6; ++i)
+	{
+		++GFrameCounter;
+		TestWorld.World->GetTimerManager().Tick(0.51f);
+	}
+	TestTrue(TEXT("모든 스텝 완료 후 OnTurnVisualPlaybackFinishedNative 호출 검증"), bFinishedFired);
+	TestFalse(TEXT("완료 후 IsVisualPlaybackActive == false"), CombatMgr->IsVisualPlaybackActive());
+	for (int32 TileIdx = 0; TileIdx < 8; ++TileIdx)
+	{
+		TestFalse(TEXT("재생 완료 후 전 타일 일괄 소등 확인"), TileMap->IsTileLit(TileIdx));
+	}
+
+	// 6. 조기 중단(StopTurnVisualPlayback) 방어 검증
+	TestTrue(TEXT("재시작 성공"), CombatMgr->StartTurnVisualPlayback(TurnResult));
+	TestTrue(TEXT("재시작 직후 Tile 7 점등 확인"), TileMap->IsTileLit(7));
+	CombatMgr->StopTurnVisualPlayback(true);
+	TestFalse(TEXT("조기 중단 시 IsVisualPlaybackActive == false"), CombatMgr->IsVisualPlaybackActive());
+	TestFalse(TEXT("조기 중단 시 Tile 7 즉시 소등 확인"), TileMap->IsTileLit(7));
+
+	CombatMgr->ClearCurrentEncounter();
 	return true;
 }
 

@@ -33,6 +33,7 @@ public:
 	UWorldUserWidgetBase(const FObjectInitializer& ObjectInitializer);
 
 	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
 	virtual void BeginDestroy() override;
 
 	/* 상태 및 설정 조회 */
@@ -48,6 +49,14 @@ public:
 	/* 기본 ZOrder 레이어 설정 */
 	UFUNCTION(BlueprintCallable, Category = "WorldUI")
 	void SetDefaultZOrderLayer(EWorldWidgetZOrder InZOrderLayer) { DefaultZOrderLayer = InZOrderLayer; }
+
+	/* 언어(Culture) 변경 알림 수신 여부 반환 */
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "WorldUI|Localization")
+	bool IsListeningCultureChanged() const { return bListenCultureChanged; }
+
+	/* NativeConstruct 시점 현재 언어 즉시 동기화 여부 반환 */
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "WorldUI|Localization")
+	bool ShouldSyncCultureOnConstruct() const { return bSyncCultureOnConstruct; }
 
 	/* 레이어 부착 및 최상단 ZOrder 관리 */
 public:
@@ -116,6 +125,16 @@ protected:
 	virtual void OnOpened();
 	virtual void OnClosed();
 
+	/* 언어(Culture) 변경 시 호출되는 블루프린트 이벤트 */
+	UFUNCTION(BlueprintImplementableEvent, Category = "WorldUI|Localization", meta = (DisplayName = "On Culture Changed"))
+	void BP_OnCultureChanged(const FString& InCultureName);
+
+	/**
+	 * 언어(Culture) 변경 시 호출되는 C++ 확장 가상 함수
+	 * @param InCultureName 변경된 현재 언어 코드(예: "ko-KR", "en")
+	 */
+	virtual void OnCultureChanged(const FString& InCultureName);
+
 	/* 뷰모델 프레젠테이션 바인딩 확장 가상 함수 */
 protected:
 	/**
@@ -175,8 +194,11 @@ protected:
 	/* 애니메이션 설정(EWorldWidgetAnimPlayMode, 속도, 반복 횟수)에 따른 UMG 분기 재생 헬퍼 */
 	void PlayAnimationByConfig(const FWorldWidgetAnimConfig& InConfig);
 
-	/* 지정 설정이 가리키는 소유 위젯의 애니메이션 정지 헬퍼 */
+	/* 애니메이션 설정(EWorldWidgetAnimPlayMode, 속도, 반복 횟수)에 따른 UMG 정지 헬퍼 */
 	void StopAnimationByConfig(const FWorldWidgetAnimConfig& InConfig);
+
+	/* 애니메이션 간에 연속 재생 체크 */
+	bool IsRelativeAnimations(const FWorldWidgetAnimConfig& InPreConfig, const FWorldWidgetAnimConfig& InNextConfig);
 
 	/* 지정 설정이 가리키는 소유 위젯의 애니메이션 완료 바인딩 */
 	void BindToAnimationFinishedByConfig(const FWorldWidgetAnimConfig& InConfig, const FWidgetAnimationDynamicEvent& InFinishedDelegate);
@@ -211,6 +233,15 @@ private:
 	/* 수명 주기 정책에 따른 레이어 분리 또는 가시성 숨김 적용 */
 	void ApplyCloseViewportPresentation();
 
+	/* bListenCultureChanged 활성 시 FInternationalization::OnCultureChanged 바인딩 */
+	void BindCultureChangedHandler();
+
+	/* FInternationalization::OnCultureChanged 바인딩 해제 */
+	void UnbindCultureChangedHandler();
+
+	/* FInternationalization::OnCultureChanged 수신 핸들러 */
+	void HandleCultureChanged();
+
 	/* 설정 및 연결 멤버 변수 */
 protected:
 	/* 위젯 최적화 수명 주기 방식 */
@@ -220,6 +251,14 @@ protected:
 	/* 기본 뷰포트 ZOrder 레이어 */
 	UPROPERTY(Category = "WorldUI|Optimization", EditDefaultsOnly, BlueprintReadOnly)
 	EWorldWidgetZOrder DefaultZOrderLayer;
+
+	/* 언어(Culture) 변경 알림 수신 여부 (활성 시 NativeConstruct에서 바인딩, NativeDestruct에서 해제) */
+	UPROPERTY(Category = "WorldUI|Localization", EditDefaultsOnly, BlueprintReadOnly)
+	bool bListenCultureChanged;
+
+	/* NativeConstruct에서 언어 변경 바인딩 직후 현재 언어 기준으로 OnCultureChanged 훅을 1회 즉시 호출할지 여부 */
+	UPROPERTY(Category = "WorldUI|Localization", EditDefaultsOnly, BlueprintReadOnly, meta = (EditCondition = "bListenCultureChanged"))
+	bool bSyncCultureOnConstruct;
 
 	/* 오픈 전용 애니메이션 설정 [애니메이션 이름, 재생 방향, 속도] */
 	UPROPERTY(Category = "WorldUI|Animation", EditDefaultsOnly, BlueprintReadWrite)
@@ -233,4 +272,7 @@ private:
 	/* 현재 위젯에 바인딩된 단일 ViewModel 인스턴스 (비소유 약참조) */
 	UPROPERTY(Category = "WorldUI|MVVM", Transient, BlueprintReadOnly, meta = (AllowPrivateAccess = "true"))
 	TWeakObjectPtr<UWorldViewModelBase> ViewModel;
+
+	/* 언어 변경 델리게이트 등록 핸들 (중복 바인딩 방지 및 안전 해제용) */
+	FDelegateHandle CultureChangedDelegateHandle;
 };

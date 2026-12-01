@@ -1,4 +1,5 @@
 #include "Item/BBMBeatTypes.h"
+#include "Global/BBMGlobalSettings.h"
 #include "Combat/BBMCombatManagerSubsystem.h"
 #include "Combat/Pawn/BBMCombatantBase.h"
 #include "Combat/GAS/BBMAttributeSet.h"
@@ -270,8 +271,9 @@ FBBMBeatEffectRange::FBBMBeatEffectRange(int32 InStartBeat, int32 InEndBeat) :
 
 bool FBBMBeatEffectRange::IsValid() const
 {
-	// 0 <= StartBeat < EndBeat <= 8 범위 검증
-	return (StartBeat >= 0) && (EndBeat <= 8) && (StartBeat < EndBeat);
+	// 0 <= StartBeat < EndBeat <= MaxBeatsPerTurn 범위 검증
+	const int32 MaxBeats = UBBMGlobalSettings::GetMaxBeatsPerTurn();
+	return (StartBeat >= 0) && (EndBeat <= MaxBeats) && (StartBeat < EndBeat);
 }
 
 FBBMBeatAnimLayerRange::FBBMBeatAnimLayerRange() :
@@ -297,8 +299,9 @@ FBBMBeatAnimLayerRange::FBBMBeatAnimLayerRange(int32 InStartBeat, int32 InEndBea
 
 bool FBBMBeatAnimLayerRange::IsValid() const
 {
-	// 0 <= StartBeat < EndBeat <= 8 범위 검증 및 유효 태그 검증
-	return (StartBeat >= 0) && (EndBeat <= 8) && (StartBeat < EndBeat) && AnimLayerTag.IsValid();
+	// 0 <= StartBeat < EndBeat <= MaxBeatsPerTurn 범위 검증 및 유효 태그 검증
+	const int32 MaxBeats = UBBMGlobalSettings::GetMaxBeatsPerTurn();
+	return (StartBeat >= 0) && (EndBeat <= MaxBeats) && (StartBeat < EndBeat) && AnimLayerTag.IsValid();
 }
 
 FBBMBeatSequence::FBBMBeatSequence() :
@@ -310,8 +313,9 @@ FBBMBeatSequence::FBBMBeatSequence() :
 
 bool FBBMBeatSequence::IsValid() const
 {
-	// 최대 8비트 이하의 비트 시퀀스여야 함 (아이템은 1~8비트 가변, 턴/AI는 8비트)
-	if (Beats.Num() > 8)
+	// 최대 비트 수 이하의 비트 시퀀스여야 함 (아이템은 점유 타일에 따라 가변, 턴/AI는 MaxBeatsPerTurn)
+	const int32 MaxBeats = UBBMGlobalSettings::GetMaxBeatsPerTurn();
+	if (Beats.Num() > MaxBeats)
 	{
 		return false;
 	}
@@ -337,10 +341,11 @@ bool FBBMBeatSequence::IsValid() const
 	return true;
 }
 
-bool FBBMBeatSequence::IsFullEightBeats() const
+bool FBBMBeatSequence::IsFullTurnBeats() const
 {
-	// GDD 3.3 규격: 완전한 1턴 실행을 위해서는 정확히 8개의 비트로 구성되어야 함
-	return (Beats.Num() == 8) && (IsValid() == true);
+	// 완전한 1턴 실행을 위해서는 MaxBeatsPerTurn과 동일한 비트 수로 구성되어야 함
+	const int32 MaxBeats = UBBMGlobalSettings::GetMaxBeatsPerTurn();
+	return (Beats.Num() == MaxBeats) && (IsValid() == true);
 }
 
 

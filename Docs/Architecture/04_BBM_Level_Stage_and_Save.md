@@ -3,7 +3,7 @@
 게임모드 흐름, 룸·만남 추첨 스테이지 진행, 영속 세이브 및 유저 옵션 복원 기능의 상세 명세임.
 
 ## 1. 레벨 및 게임플레이 진입 (`Source/BBM/Level/`)
-- **게임모드**: `ABBMGameModeBase`(인카운터 전/후 UI 자동 생성 `CreateWorldUIsByPhase`, `AutoCreateUIs`, 8초 준비/시뮬레이션 흐름 제어), `ABBMTitleGameMode`, `ABBMStageGameMode`
+- **게임모드**: `ABBMGameModeBase`(인카운터 전/후 UI 자동 생성 `CreateWorldUIsByPhase`, `AutoCreateUIs`, 무제한 전략 준비/4비트×2초 시뮬레이션·리롤 흐름 제어), `ABBMTitleGameMode`, `ABBMStageGameMode`
 - **컨트롤러·카메라·월드**: `ABBMPlayerController`(`SetupInputComponent` 내 `RegisterIMCs` 호출, F1~F5/`bbm.*` 치트), `ABBMCameraActorBase`, `ABBMWorldSettings`(`FBBMRoomSpawnSetting`)
 
 ## 2. 스테이지 만남 및 지역 추첨 (`Source/BBM/Stage/`)

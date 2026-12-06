@@ -10,54 +10,11 @@
 #include "AttributeSet.h"
 #include "GameplayTagContainer.h"
 #include "NativeGameplayTags.h"
+#include "Stage/BBMStageTypes.h"
 #include "BBMCombatTypes.generated.h"
 
 /* 독립 전방 선언 (상단에 단독 배치) */
 class ABBMCombatantBase;
-
-/**
- * 1D 라인 전투 진영(레인) 식별 열거형
- */
-UENUM(BlueprintType)
-enum class EBBMCombatLane : uint8
-{
-	/* 아군 진영 (플레이어 상인, 소환수, 아군 동료 등) */
-	AllyLane = 0 UMETA(DisplayName = "Ally Lane"),
-
-	/* 적군 진영 (몬스터, 보스 등) */
-	EnemyLane = 1 UMETA(DisplayName = "Enemy Lane")
-};
-
-/**
- * 1D 레인 타일 시프트(이동/넉백) 방향 열거형
- */
-UENUM(BlueprintType)
-enum class EBBMLaneShiftDirection : uint8
-{
-	/* 전진 (상대 진영 쪽으로 다가감) */
-	Frontward = 0 UMETA(DisplayName = "Frontward (Advance)"),
-
-	/* 후퇴 / 넉백 (상대 진영의 반대, 뒤쪽으로 밀려남) */
-	Backward = 1 UMETA(DisplayName = "Backward (Knockback / Retreat)")
-};
-
-/**
- * 1D 라인 전투 레인 타일 배치 슬롯 구조체
- * 인덱스 0이 상대 팀과 맞닿아 있는 최전방(Frontline)임
- */
-USTRUCT(BlueprintType)
-struct BBM_API FBBM1DCombatLane
-{
-	GENERATED_BODY()
-
-	FBBM1DCombatLane()
-	{
-	}
-
-	/* 타일 슬롯 배열 (유닛 인스턴스 약참조) */
-	UPROPERTY(VisibleAnywhere, Category = "Formation")
-	TArray<TWeakObjectPtr<ABBMCombatantBase>> Slots;
-};
 
 /**
  * 특정 윈도우 시점의 전투원 어트리뷰트 스탯 스냅샷 구조체

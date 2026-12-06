@@ -1,18 +1,17 @@
-/*****************************************************************//**
- * @file   BBMCombatManagerTests.cpp
- * @brief  BBM(비트 배낭 상인) 전투 핵심 및 1D 타일 라인 전투 매니저 종합 단위 테스트
- * @details 스탯 커브테이블, 아이템 비트 GE 수명주기, 팀 태도, AI/플레이어 비트 시퀀스,
- *          1D 타일 라인 진형/시프트, 3단계 방어 및 상태이상 틱 총괄 검증
- * @date   2026-11-04
- *********************************************************************/
-
 #include "CoreMinimal.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/DataValidation.h"
+#include "Misc/ScopeExit.h"
 #include "AbilitySystemGlobals.h"
 #include "AbilitySystemComponent.h"
 #include "Combat/BBMCombatManagerSubsystem.h"
-#include "Combat/BBM1DTileMapActor.h"
+#include "Stage/BBM1DTileMapActor.h"
+#include "Stage/BBMRailActorInterface.h"
+#include "Stage/BBMRailActorDefinition.h"
+#include "Stage/BBMChestDefinition.h"
+#include "Stage/BBMEventNpcDefinition.h"
+#include "Stage/BBMChestActorBase.h"
+#include "Stage/BBMEventNpcBase.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Combat/BBMCombatTypes.h"
@@ -22,7 +21,7 @@
 #include "Combat/Pawn/BBMCombatantBase.h"
 #include "Combat/Pawn/BBMPlayerMerchantBase.h"
 #include "Combat/Pawn/BBMAICombatantBase.h"
-#include "Combat/Pawn/BBMCharacterDefinition.h"
+#include "Combat/Pawn/BBMCombatantDefinition.h"
 #include "Combat/Pawn/BBMAICombatantDefinition.h"
 #include "Combat/Pawn/BBMPlayerCharacterDefinition.h"
 #include "Combat/Team/BBMTeamTypes.h"
@@ -39,8 +38,11 @@
 #include "Item/BBMItemGameplayEffectTypes.h"
 #include "Item/BBMBeatTypes.h"
 #include "Item/BBMItemProfileTypes.h"
+#include "Stage/BBMEncounterSubsystem.h"
 #include "Stage/BBMEncounterDefinition.h"
 #include "Stage/BBMStageTypes.h"
+#include "Level/BBMWorldSettings.h"
+#include "Level/BBMSpawnTypes.h"
 #include "Animation/AnimInstance.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Combat/Animation/BBMCombatantAnimInstance.h"
@@ -48,15 +50,14 @@
 #include "Engine/CompositeCurveTable.h"
 #include "Engine/CurveTable.h"
 #include "Engine/Engine.h"
+#include "Engine/Level.h"
 #include "Engine/World.h"
 #include "GameplayTagsManager.h"
 #include "Curves/RichCurve.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
-/**
- * GAS 액터 스폰 및 안전한 테스트 월드 생명주기 관리 스코프 구조체
- */
+// GAS 액터 스폰 및 안전한 테스트 월드 생명주기 관리 스코프 구조체
 struct FBBMScopedTestWorld
 {
 	UWorld* World = nullptr;
@@ -94,9 +95,7 @@ struct FBBMScopedTestWorld
 	}
 };
 
-/**
- * UBBMGlobalSettings 전투 비트 및 전장 타일 설정을 테스트 중 임시 변경하고 종료 시 자동 복원하는 스코프 구조체
- */
+// UBBMGlobalSettings 전투 비트 및 전장 타일 설정을 테스트 중 임시 변경하고 종료 시 자동 복원하는 스코프 구조체
 struct FBBMScopedGlobalBeatSettings
 {
 	UBBMGlobalSettings* Settings = nullptr;
@@ -193,7 +192,7 @@ bool FBBMCombatantCompositeCurveTableTest::RunTest(const FString& Parameters)
 	}
 	CompTable->AppendParentTables({ BaseStatsTable });
 
-	// 3. 전역 BBMAbilitySystemGlobals의 Initter에 CompositeCurveTable 데이터 주입
+	// 3. 전역 BBMAbilitySystemGlobals의 Initter에 CompositeCurveTable 데이터 주입 (테스트 종료 시 자동 해제)
 	UBBMAbilitySystemGlobals* BBMGlobals = Cast<UBBMAbilitySystemGlobals>(&UAbilitySystemGlobals::Get());
 	if (BBMGlobals != nullptr)
 	{
@@ -209,8 +208,15 @@ bool FBBMCombatantCompositeCurveTableTest::RunTest(const FString& Parameters)
 		}
 		GlobalInitter->PreloadAttributeSetData({ CompTable });
 	}
+	ON_SCOPE_EXIT
+	{
+		if (BBMGlobals != nullptr)
+		{
+			BBMGlobals->RemoveAttributeDefaultTableInstance(CompTable);
+		}
+	};
 
-	// 4. 전투원 폰 스폰 및 캐릭터 정의(CharacterDefinition) 설정
+	// 4. 전투원 폰 스폰 및 전투원 정의(CombatantDefinition) 설정
 	ABBMCombatantBase* Combatant = TestWorld.SpawnCombatant();
 	TestNotNull(TEXT("ABBMCombatantBase 스폰 검증"), Combatant);
 	if (Combatant == nullptr)
@@ -218,24 +224,24 @@ bool FBBMCombatantCompositeCurveTableTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
-	UBBMCharacterDefinition* CharDef = NewObject<UBBMCharacterDefinition>();
-	TestNotNull(TEXT("UBBMCharacterDefinition 생성 검증"), CharDef);
-	if (CharDef == nullptr)
+	UBBMCombatantDefinition* CombatantDef = NewObject<UBBMCombatantDefinition>();
+	TestNotNull(TEXT("UBBMCombatantDefinition 생성 검증"), CombatantDef);
+	if (CombatantDef == nullptr)
 	{
 		return false;
 	}
-	CharDef->TableKeyName = FName(TEXT("Player"));
-	CharDef->DisplayName = FText::FromString(TEXT("테스트 주인공"));
-	CharDef->DefaultTeam = EBBMTeamType::Player;
+	CombatantDef->TableKeyName = FName(TEXT("Player"));
+	CombatantDef->DisplayName = FText::FromString(TEXT("테스트 주인공"));
+	CombatantDef->DefaultTeam = EBBMTeamType::Player;
 
 	// PrimaryAssetId 검증
-	const FPrimaryAssetId AssetId = CharDef->GetPrimaryAssetId();
-	TestEqual(TEXT("PrimaryAssetType은 BBMCharacter여야 함"), AssetId.PrimaryAssetType, FPrimaryAssetType(BBMPrimaryAssetTypes::Character));
-	TestEqual(TEXT("PrimaryAssetName은 CharDef 이름이어야 함"), AssetId.PrimaryAssetName, CharDef->GetFName());
+	const FPrimaryAssetId AssetId = CombatantDef->GetPrimaryAssetId();
+	TestEqual(TEXT("PrimaryAssetType은 BBMCombatant여야 함"), AssetId.PrimaryAssetType, FPrimaryAssetType(BBMPrimaryAssetTypes::Combatant));
+	TestEqual(TEXT("PrimaryAssetName은 CombatantDef 이름이어야 함"), AssetId.PrimaryAssetName, CombatantDef->GetFName());
 
-	Combatant->SetCharacterDefinition(CharDef);
+	Combatant->SetCombatantDefinition(CombatantDef);
 
-	TestEqual(TEXT("CharacterDefinition 설정 후 기본 팀 동기화 검증"), Combatant->GetTeamType(), EBBMTeamType::Player);
+	TestEqual(TEXT("CombatantDefinition 설정 후 기본 팀 동기화 검증"), Combatant->GetTeamType(), EBBMTeamType::Player);
 
 	UAbilitySystemComponent* ASC = Combatant->GetAbilitySystemComponent();
 	TestNotNull(TEXT("전투원 ASC 검증"), ASC);
@@ -481,10 +487,10 @@ bool FBBMCombatantSubclassesTest::RunTest(const FString& Parameters)
 	TestNotNull(TEXT("ABBMAICombatantBase(아군 동료) 스폰 검증"), Companion);
 	if (Companion != nullptr)
 	{
-		UBBMCharacterDefinition* CompanionDef = NewObject<UBBMCharacterDefinition>();
+		UBBMCombatantDefinition* CompanionDef = NewObject<UBBMCombatantDefinition>();
 		CompanionDef->DisplayName = FText::FromString(TEXT("동료 슬라임"));
 		CompanionDef->DefaultTeam = EBBMTeamType::Player;
-		Companion->SetCharacterDefinition(CompanionDef);
+		Companion->SetCombatantDefinition(CompanionDef);
 
 		TestEqual(TEXT("소환수 Definition 주입 후 팀이 Player로 자동 동기화되어야 함"), Companion->GetTeamType(), EBBMTeamType::Player);
 	}
@@ -686,14 +692,14 @@ bool FBBMPlayerMerchantInventoryTest::RunTest(const FString& Parameters)
 	PlayerDef->TableKeyName = FName(TEXT("Player"));
 	PlayerDef->DefaultTeam = EBBMTeamType::Player;
 	PlayerDef->InventoryDefinition = InvenDef;
-	PlayerDef->PawnClass = ABBMPlayerMerchantBase::StaticClass();
+	PlayerDef->ActorClass = ABBMPlayerMerchantBase::StaticClass();
 
 	TestEqual(TEXT("PlayerCharacterDefinition PrimaryAssetId 검증"), PlayerDef->GetPrimaryAssetId().PrimaryAssetType, FPrimaryAssetType(BBMPrimaryAssetTypes::PlayerCharacter));
 	TestTrue(TEXT("PlayerCharacterDefinition에서 인벤토리 정의 반환 검증"), PlayerDef->GetInventoryDefinition() == InvenDef);
-	TestTrue(TEXT("PlayerCharacterDefinition PawnClass 검증"), PlayerDef->GetPawnClass() == ABBMPlayerMerchantBase::StaticClass());
+	TestTrue(TEXT("PlayerCharacterDefinition ActorClass 검증"), PlayerDef->GetActorClass() == ABBMPlayerMerchantBase::StaticClass());
 
-	// 5. 플레이어 상인에 캐릭터 정의 설정 -> 인벤토리 컴포넌트 자동 초기화
-	Merchant->SetCharacterDefinition(PlayerDef);
+	// 5. 플레이어 상인에 전투원 정의 설정 -> 인벤토리 컴포넌트 자동 초기화
+	Merchant->SetCombatantDefinition(PlayerDef);
 
 	TestTrue(TEXT("GetPlayerCharacterDefinition 일치 검증"), Merchant->GetPlayerCharacterDefinition() == PlayerDef);
 	TestTrue(TEXT("인벤토리 컴포넌트 내 인벤토리가 유효해야 함"), InvenComp->HasValidInventory() == true);
@@ -717,7 +723,7 @@ bool FBBMPlayerMerchantInventoryTest::RunTest(const FString& Parameters)
 	if (DeferredMerchant != nullptr)
 	{
 		// 스폰 완료(FinishSpawning) 전에 Definition 주입
-		DeferredMerchant->SetCharacterDefinition(PlayerDef);
+		DeferredMerchant->SetCombatantDefinition(PlayerDef);
 		DeferredMerchant->FinishSpawning(FTransform::Identity);
 
 		TestTrue(TEXT("Deferred 주입 상인의 인벤토리 컴포넌트 유효 검증"), DeferredMerchant->GetInventoryComponent() != nullptr);
@@ -962,7 +968,7 @@ bool FBBMCombatantAIBeatSequenceTest::RunTest(const FString& Parameters)
 	AIDef->PatternPool.Add(PatternB);
 
 	// 3. Definition 주입 검증 (초기 캐시는 비어있으며 전투 단계에서 직접 UpdateBeatSequence로 갱신함)
-	AICombatant->SetCharacterDefinition(AIDef);
+	AICombatant->SetCombatantDefinition(AIDef);
 
 	TestNull(TEXT("초기에는 SelectedPattern이 비어있어야 함"), AICombatant->GetSelectedPattern());
 	TestEqual(TEXT("초기 비트 시퀀스는 비어있어야 함"), AICombatant->GetCurrentBeatSequence().Beats.Num(), 0);
@@ -1041,9 +1047,9 @@ bool FBBMCombatantPlayerBeatSequenceTest::RunTest(const FString& Parameters)
 
 	UBBMPlayerCharacterDefinition* PlayerDef = NewObject<UBBMPlayerCharacterDefinition>();
 	PlayerDef->InventoryDefinition = InvenDef;
-	PlayerDef->PawnClass = ABBMPlayerMerchantBase::StaticClass();
+	PlayerDef->ActorClass = ABBMPlayerMerchantBase::StaticClass();
 
-	Merchant->SetCharacterDefinition(PlayerDef);
+	Merchant->SetCombatantDefinition(PlayerDef);
 	UBBMInventory* Inventory = Merchant->GetInventory();
 	TestNotNull(TEXT("Inventory 유효 검증"), Inventory);
 	if (Inventory == nullptr)
@@ -1255,9 +1261,15 @@ bool FBBMCombatManagerTest::RunTest(const FString& Parameters)
 	MonsterB->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetMaxHealthAttribute(), 100.0f);
 	MonsterB->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetHealthAttribute(), 100.0f);
 
-	// 3. 1D 타일 라인 진형 초기화 및 최전방 조회 검증
+	// 3. 1D 타일 라인 진형 초기화 및 최전방 조회 검증 (ABBM1DTileMapActor 연동)
+	ABBM1DTileMapActor* TileMap = TestWorld->SpawnActor<ABBM1DTileMapActor>();
+	TestNotNull(TEXT("1D 타일 맵 액터 스폰 검증"), TileMap);
+	if (TileMap == nullptr)
+	{
+		return false;
+	}
 	TArray<ABBMAICombatantBase*> MonsterList = { MonsterA, MonsterB };
-	CombatMgr->InitializeBattleFormation(PlayerMerchant, MonsterList);
+	CombatMgr->InitializeBattleFormation(PlayerMerchant, MonsterList, TileMap);
 
 	ABBMCombatantBase* AllyFront = CombatMgr->GetFrontlineCombatant(EBBMCombatLane::AllyLane);
 	TestEqual(TEXT("아군 최전방은 플레이어 상인이어야 함"), AllyFront, Cast<ABBMCombatantBase>(PlayerMerchant));
@@ -1417,7 +1429,7 @@ bool FBBMCombatManagerTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("승리 델리게이트로 전달된 RewardItems에 TestRewardId가 포함되어야 함"), ReceivedRewardItems.Contains(TestRewardId));
 
 	// 10. 정리 및 파괴
-	CombatMgr->ClearCurrentEncounter();
+	CombatMgr->ResetCombatState();
 	CombatMgr->Deinitialize();
 
 	PlayerMerchant->Destroy();
@@ -1472,7 +1484,9 @@ bool FBBMArmorActionAndEnhancementEffectTest::RunTest(const FString& Parameters)
 	HeroAttr->SetArmor(0.0f);
 	HeroAttr->SetTurnArmor(0.0f);
 
-	// 레인 배치
+	// 레인 배치 (ABBM1DTileMapActor 연결)
+	ABBM1DTileMapActor* TileMap = TestWorld->SpawnActor<ABBM1DTileMapActor>();
+	CombatMgr->SetEncounterContext(TileMap, nullptr);
 	CombatMgr->AddCombatantToLane(EBBMCombatLane::AllyLane, Hero, 0);
 
 	// 3. FBBMArmorAction (턴 방어도 TurnArmor 검증)
@@ -1513,7 +1527,7 @@ bool FBBMArmorActionAndEnhancementEffectTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("방어력 20.0 + 8.0 = 28.0 증가 검증"), HeroAttr->GetDefensePower(), 28.0f);
 
 	// 정리
-	CombatMgr->ClearCurrentEncounter();
+	CombatMgr->ResetCombatState();
 	Hero->Destroy();
 
 	return true;
@@ -1556,9 +1570,10 @@ bool FBBMAnimationStateTagCollectionTest::RunTest(const FString& Parameters)
 	Monster->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetHealthAttribute(), 100.0f);
 
 	// 전투 진형 배치
+	ABBM1DTileMapActor* TileMap = TestWorld->SpawnActor<ABBM1DTileMapActor>();
 	TArray<ABBMAICombatantBase*> MonsterList;
 	MonsterList.Add(Monster);
-	CombatMgr->InitializeBattleFormation(Hero, MonsterList);
+	CombatMgr->InitializeBattleFormation(Hero, MonsterList, TileMap);
 
 	// 2칸 아이템 생성
 	// 비트 0: 액션(Damage) + 애니메이션(ImpactWindow, BBM.Animation.Action)
@@ -1649,16 +1664,14 @@ bool FBBMAnimationStateTagCollectionTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Hero 스냅샷 MaxHealth 유효 검증"), HeroSnapshot.GetAttributeValue(UBBMAttributeSet::GetMaxHealthAttribute()) > 0.0f);
 
 	// 정리
-	CombatMgr->ClearCurrentEncounter();
+	CombatMgr->ResetCombatState();
 	Hero->Destroy();
 	Monster->Destroy();
 
 	return true;
 }
 
-/**
- * 22. 전투원 애님 인스턴스(UBBMCombatantAnimInstance) 태그 매핑 및 FBBMBeatAnimLayerRange 검증 테스트
- */
+// 22. 전투원 애님 인스턴스(UBBMCombatantAnimInstance) 태그 매핑 및 FBBMBeatAnimLayerRange 검증 테스트
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FBBMCombatantAnimInstanceMappingTest,
 	"DIS.BBM.Combat.AnimInstanceTagMapping",
@@ -1690,7 +1703,7 @@ bool FBBMCombatantAnimInstanceMappingTest::RunTest(const FString& Parameters)
 	// 파생 테스트 클래스 또는 리플렉션/친구 클래스 대신 Protected 멤버 설정 테스트용 구조 확인
 	// AnimInst의 GetAnimLayerMap은 const 참조를 반환하므로, UPROPERTY 필드를 리플렉션 또는 파생 클래스를 통해 설정 가능
 	// 단, 테스트에서 리플렉션을 통해 AnimLayerMap에 등록하여 매핑 정상 동작 확인
-	if (FMapProperty* MapProp = CastField<FMapProperty>(UBBMCombatantAnimInstance::StaticClass()->FindPropertyByName(FName("AnimLayerMap"))))
+	if (FMapProperty* MapProp = CastField<FMapProperty>(UBBMCombatantAnimInstance::StaticClass()->FindPropertyByName(FName("AnimLayerMap"))); MapProp != nullptr)
 	{
 		FScriptMapHelper MapHelper(MapProp, MapProp->ContainerPtrToValuePtr<void>(AnimInst));
 		const int32 NewIdx = MapHelper.AddDefaultValue_Invalid_NeedsRehash();
@@ -1731,13 +1744,16 @@ bool FBBMCombatManagerCenterPointLayoutTest::RunTest(const FString& Parameters)
 	}
 
 	UBBMCombatManagerSubsystem* CombatMgr = TestWorld.World->GetSubsystem<UBBMCombatManagerSubsystem>();
+	UBBMEncounterSubsystem* EncounterSS = TestWorld.World->GetSubsystem<UBBMEncounterSubsystem>();
 	TestNotNull(TEXT("CombatManagerSubsystem 유효 검증"), CombatMgr);
-	if (CombatMgr == nullptr)
+	TestNotNull(TEXT("EncounterSubsystem 유효 검증"), EncounterSS);
+	if (CombatMgr == nullptr || EncounterSS == nullptr)
 	{
 		return false;
 	}
 
-	// 1. 기준 중앙점 더미 액터 스폰 (위치: (1000, 2000, 100), 회전: Yaw = 0)
+	// 1. ABBMWorldSettings 및 기준 중앙점 더미 액터 스폰 (위치: (1000, 2000, 100), 회전: Yaw = 0)
+	const FName RoomSpawnKey(TEXT("CenterPointTestRoom"));
 	const FVector CenterLoc(1000.0f, 2000.0f, 100.0f);
 	const FRotator CenterRot(0.0f, 0.0f, 0.0f);
 	FActorSpawnParameters SpawnParams;
@@ -1751,23 +1767,29 @@ bool FBBMCombatManagerCenterPointLayoutTest::RunTest(const FString& Parameters)
 		CenterActor->SetActorLocationAndRotation(CenterLoc, CenterRot);
 	}
 
+	ABBMWorldSettings* BBMWorldSettings = TestWorld.World->SpawnActor<ABBMWorldSettings>(ABBMWorldSettings::StaticClass(), FTransform::Identity, SpawnParams);
+	TestNotNull(TEXT("테스트용 ABBMWorldSettings 스폰 검증"), BBMWorldSettings);
+	if (BBMWorldSettings != nullptr && TestWorld.World->PersistentLevel != nullptr)
+	{
+		TestWorld.World->PersistentLevel->SetWorldSettings(BBMWorldSettings);
+		BBMWorldSettings->SetSpawnSetting(RoomSpawnKey, FBBMRoomSpawnSetting(nullptr, CenterActor));
+	}
+
 	// 2. 몬스터 1마리를 포함한 전투 인카운터 정의 생성
 	UBBMAICombatantDefinition* MonsterDef = NewObject<UBBMAICombatantDefinition>();
 	MonsterDef->TableKeyName = FName(TEXT("TestSlime"));
 
 	UBBMCombatEncounterDefinition* CombatDef = NewObject<UBBMCombatEncounterDefinition>();
 	CombatDef->EncounterType = EBBMEncounterType::Combat;
-	CombatDef->MonsterList.Add(MonsterDef);
+	CombatDef->SpawnSettingKey = RoomSpawnKey;
+	CombatDef->RailActorDefinitions.Add(MonsterDef);
 
-	FBBMRuntimeCombatEncounterData RuntimeData;
-	RuntimeData.EncounterDefinition = CombatDef;
-
-	// 3. SetupEncounter 호출 (PlayerDef는 nullptr 전달하여 기본 ABBMPlayerMerchantBase 스폰 유도)
-	const bool bSetupSuccess = CombatMgr->SetupEncounter(&RuntimeData, CenterActor, nullptr);
+	// 3. SetupEncounter 호출 (RegionDef == nullptr -> 기본 타일맵 클래스 폴백, WorldSettings의 RoomStartPoint 자동 조회)
+	const bool bSetupSuccess = EncounterSS->SetupEncounter(nullptr, FBBMPlannedEncounter(CombatDef, 1001), nullptr);
 	TestTrue(TEXT("중앙점 기준 SetupEncounter 성공 검증"), bSetupSuccess);
 
 	// 3-1. 1D TileMap Actor 스폰 및 인스턴스 검증
-	ABBM1DTileMapActor* TileMap = CombatMgr->GetActiveTileMapActor();
+	ABBM1DTileMapActor* TileMap = EncounterSS->GetActiveTileMapActor();
 	TestNotNull(TEXT("SetupEncounter 시 1D TileMap Actor가 스폰되어야 함"), TileMap);
 	if (TileMap != nullptr)
 	{
@@ -1776,7 +1798,7 @@ bool FBBMCombatManagerCenterPointLayoutTest::RunTest(const FString& Parameters)
 	}
 
 	// 4. 플레이어 상인(아군) 위치 및 회전 검증 (중앙점에서 -LineForward 방향으로 180cm, 적을 바라봄)
-	ABBMPlayerMerchantBase* Merchant = CombatMgr->GetActivePlayerMerchant();
+	ABBMPlayerMerchantBase* Merchant = EncounterSS->GetActivePlayerMerchant();
 	TestNotNull(TEXT("스폰된 ActivePlayerMerchant 유효 검증"), Merchant);
 	if (Merchant != nullptr)
 	{
@@ -1808,18 +1830,29 @@ bool FBBMCombatManagerCenterPointLayoutTest::RunTest(const FString& Parameters)
 		NewCenterActor->SetActorLocationAndRotation(NewCenterLoc, CenterRot);
 	}
 
-	const bool bSecondSetup = CombatMgr->SetupEncounter(&RuntimeData, NewCenterActor, nullptr);
+	if (BBMWorldSettings != nullptr)
+	{
+		BBMWorldSettings->SetSpawnSetting(RoomSpawnKey, FBBMRoomSpawnSetting(nullptr, NewCenterActor));
+	}
+
+	const bool bSecondSetup = EncounterSS->SetupEncounter(nullptr, FBBMPlannedEncounter(CombatDef, 1002), nullptr);
 	TestTrue(TEXT("두 번째 인카운터 SetupEncounter 성공 검증"), bSecondSetup);
-	TestEqual(TEXT("상인 객체는 새로 생성되지 않고 기존 객체가 재활용되어야 함"), CombatMgr->GetActivePlayerMerchant(), Merchant);
+	TestEqual(TEXT("상인 객체는 새로 생성되지 않고 기존 객체가 재활용되어야 함"), EncounterSS->GetActivePlayerMerchant(), Merchant);
+	TestEqual(TEXT("타일 맵 액터 역시 새로 스폰되지 않고 기존 객체가 재사용되어야 함"), EncounterSS->GetActiveTileMapActor(), TileMap);
+	if (TileMap != nullptr)
+	{
+		TestEqual(TEXT("재사용된 타일 맵 액터가 새 중앙점으로 이동되어야 함"), TileMap->GetActorLocation(), NewCenterLoc);
+	}
 	if (Merchant != nullptr)
 	{
 		TestEqual(TEXT("재활용된 상인은 새 중앙점 왼쪽으로 텔레포트되어야 함"), Merchant->GetActorLocation().X, 3000.0 - 180.0);
 		TestEqual(TEXT("재활용된 상인 Y 좌표 일치"), Merchant->GetActorLocation().Y, 4000.0);
 	}
 
-	// 정리
-	CombatMgr->ClearCurrentEncounter();
-	TestNull(TEXT("ClearCurrentEncounter 호출 후 ActiveTileMapActor는 nullptr이어야 함"), CombatMgr->GetActiveTileMapActor());
+	// 정리: ClearCurrentEncounter는 일회성 스폰 액터 파괴 및 타일맵 레인/전투 초기화만 수행하며 ActiveTileMapActor는 재사용을 위해 유지함
+	EncounterSS->ClearCurrentEncounter();
+	TestNotNull(TEXT("ClearCurrentEncounter 후 ActiveTileMapActor는 재사용을 위해 유지되어야 함"), EncounterSS->GetActiveTileMapActor());
+	TestNull(TEXT("ClearCurrentEncounter 호출 후 적군 최전방은 비워져야 함"), CombatMgr->GetFrontlineCombatant(EBBMCombatLane::EnemyLane));
 	if (Merchant != nullptr)
 	{
 		Merchant->Destroy();
@@ -2026,6 +2059,8 @@ bool FBBMGlobalArenaAndBeatSettingsTest::RunTest(const FString& Parameters)
 				DummyAlly->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetHealthAttribute(), 50.0f);
 				DummyEnemy->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetMaxHealthAttribute(), 50.0f);
 				DummyEnemy->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetHealthAttribute(), 50.0f);
+				ABBM1DTileMapActor* BattleTileMap = TestWorld.World->SpawnActor<ABBM1DTileMapActor>();
+				CombatMgr->SetEncounterContext(BattleTileMap, nullptr);
 				CombatMgr->AddCombatantToLane(EBBMCombatLane::AllyLane, DummyAlly);
 				CombatMgr->AddCombatantToLane(EBBMCombatLane::EnemyLane, DummyEnemy);
 
@@ -2033,7 +2068,7 @@ bool FBBMGlobalArenaAndBeatSettingsTest::RunTest(const FString& Parameters)
 				CombatMgr->SimulateTurn(TurnResult);
 				TestEqual(TEXT("6비트 설정 시 SimulateTurn 결과는 6비트를 생성해야 함"), TurnResult.BeatResults.Num(), 6);
 
-				CombatMgr->ClearCurrentEncounter();
+				CombatMgr->ResetCombatState();
 				DummyAlly->Destroy();
 				DummyEnemy->Destroy();
 			}
@@ -2076,8 +2111,8 @@ bool FBBMUsedItemStorageAndInitialRestoreTest::RunTest(const FString& Parameters
 
 	UBBMPlayerCharacterDefinition* PlayerDef = NewObject<UBBMPlayerCharacterDefinition>();
 	PlayerDef->InventoryDefinition = InvenDef;
-	PlayerDef->PawnClass = ABBMPlayerMerchantBase::StaticClass();
-	Merchant->SetCharacterDefinition(PlayerDef);
+	PlayerDef->ActorClass = ABBMPlayerMerchantBase::StaticClass();
+	Merchant->SetCombatantDefinition(PlayerDef);
 
 	UBBMInventoryComponent* InvenComp = Merchant->GetInventoryComponent();
 	UBBMInventory* Inventory = Merchant->GetInventory();
@@ -2222,8 +2257,8 @@ bool FBBMRerollTurnAndVictoryWeaponRestoreTest::RunTest(const FString& Parameter
 
 	UBBMPlayerCharacterDefinition* PlayerDef = NewObject<UBBMPlayerCharacterDefinition>();
 	PlayerDef->InventoryDefinition = InvenDef;
-	PlayerDef->PawnClass = ABBMPlayerMerchantBase::StaticClass();
-	Merchant->SetCharacterDefinition(PlayerDef);
+	PlayerDef->ActorClass = ABBMPlayerMerchantBase::StaticClass();
+	Merchant->SetCombatantDefinition(PlayerDef);
 
 	Merchant->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetMaxHealthAttribute(), 100.0f);
 	Merchant->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetHealthAttribute(), 100.0f);
@@ -2263,7 +2298,7 @@ bool FBBMRerollTurnAndVictoryWeaponRestoreTest::RunTest(const FString& Parameter
 	Pattern.Sequence.Beats.SetNum(4);
 	Pattern.Sequence.Beats[0].Actions.Add(TInstancedStruct<FBBMBeatAction>::Make<FBBMCombatAction>(EBBMActionCategory::Damage, EBBMTargetScope::EnemyFrontline, 0.0f, 10.0f));
 	AIDef->PatternPool.Add(Pattern);
-	Monster->SetCharacterDefinition(AIDef);
+	Monster->SetCombatantDefinition(AIDef);
 	Monster->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetMaxHealthAttribute(), 100.0f);
 	Monster->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetHealthAttribute(), 100.0f);
 	Monster->GetAbilitySystemComponent()->SetNumericAttributeBase(UBBMAttributeSet::GetArmorAttribute(), 0.0f);
@@ -2271,7 +2306,8 @@ bool FBBMRerollTurnAndVictoryWeaponRestoreTest::RunTest(const FString& Parameter
 	Monster->UpdateBeatSequence();
 
 	// 3. 전투 진형 초기화 (이 시점에 배낭 초기 위치 스냅샷 자동 캡처)
-	CombatMgr->InitializeBattleFormation(Merchant, { Monster });
+	ABBM1DTileMapActor* TileMap = TestWorld.World->SpawnActor<ABBM1DTileMapActor>();
+	CombatMgr->InitializeBattleFormation(Merchant, { Monster }, TileMap);
 	TestTrue(TEXT("전투 시작 시 가용 아이템 존재 확인"), CombatMgr->CanPlayerExecuteNormalTurn());
 
 	// 4. 1턴 일반 시뮬레이션: 무기 W1 사용(적 체력 100->80) + 적 반격(플레이어 100->90) -> W1/E1 모두 보관소 이관
@@ -2314,7 +2350,7 @@ bool FBBMRerollTurnAndVictoryWeaponRestoreTest::RunTest(const FString& Parameter
 	TestFalse(TEXT("승리 후 UsedItemStorage는 비어야 함"), Merchant->GetInventoryComponent()->HasUsedItems());
 	TestTrue(TEXT("승리 델리게이트에 장비 E1이 전달되어야 함"), VictoryUsedEquipment.Contains(EquipStack));
 
-	CombatMgr->ClearCurrentEncounter();
+	CombatMgr->ResetCombatState();
 	CombatMgr->Deinitialize();
 	Merchant->Destroy();
 	Monster->Destroy();
@@ -2340,20 +2376,20 @@ bool FBBMTileOverlayAndVisualPlaybackTimerTest::RunTest(const FString& Parameter
 	}
 
 	UBBMCombatManagerSubsystem* CombatMgr = TestWorld.World->GetSubsystem<UBBMCombatManagerSubsystem>();
+	UBBMEncounterSubsystem* EncounterSS = TestWorld.World->GetSubsystem<UBBMEncounterSubsystem>();
 	TestNotNull(TEXT("CombatManagerSubsystem 유효 검증"), CombatMgr);
-	if (CombatMgr == nullptr)
+	TestNotNull(TEXT("EncounterSubsystem 유효 검증"), EncounterSS);
+	if (CombatMgr == nullptr || EncounterSS == nullptr)
 	{
 		return false;
 	}
 
-	// 1. 머티리얼 오버레이 파라미터 커스터마이징 검증
+	// 1. 머티리얼 오버레이 파라미터 커스터마이징 검증 (ABBMWorldSettings 미설정 시 Identity 폴백 경로 함께 검증)
 	UBBMCombatEncounterDefinition* DummyEncounterDef = NewObject<UBBMCombatEncounterDefinition>();
 	DummyEncounterDef->EncounterType = EBBMEncounterType::Combat;
-	FBBMRuntimeCombatEncounterData RuntimeEncData;
-	RuntimeEncData.EncounterDefinition = DummyEncounterDef;
-	CombatMgr->SetupEncounter(&RuntimeEncData, nullptr, nullptr);
+	EncounterSS->SetupEncounter(nullptr, FBBMPlannedEncounter(DummyEncounterDef), nullptr);
 
-	ABBM1DTileMapActor* TileMap = CombatMgr->GetActiveTileMapActor();
+	ABBM1DTileMapActor* TileMap = EncounterSS->GetActiveTileMapActor();
 	TestNotNull(TEXT("SetupEncounter 후 ActiveTileMapActor 스폰 검증"), TileMap);
 	if (TileMap == nullptr)
 	{
@@ -2444,7 +2480,98 @@ bool FBBMTileOverlayAndVisualPlaybackTimerTest::RunTest(const FString& Parameter
 	TestFalse(TEXT("조기 중단 시 IsVisualPlaybackActive == false"), CombatMgr->IsVisualPlaybackActive());
 	TestFalse(TEXT("조기 중단 시 Tile 7 즉시 소등 확인"), TileMap->IsTileLit(7));
 
-	CombatMgr->ClearCurrentEncounter();
+	EncounterSS->ClearCurrentEncounter();
+	return true;
+}
+
+// 32. IBBMRailActorInterface 다형성(Combatant/Chest/EventNpc) 및 ABBM1DTileMapActor 레인 배치·이동·제거 동기화 검증
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FBBMRailActorInterfaceAndTileMapLaneTest,
+	"DIS.BBM.Combat.RailActorInterfaceAndTileMapLane",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter
+)
+
+bool FBBMRailActorInterfaceAndTileMapLaneTest::RunTest(const FString& Parameters)
+{
+	FBBMScopedGlobalBeatSettings ScopedSettings;
+	ScopedSettings.Apply(4, 2.0f, 2, 2);
+
+	FBBMScopedTestWorld TestWorld;
+	if (TestWorld.World == nullptr)
+	{
+		return false;
+	}
+
+	ABBM1DTileMapActor* TileMap = TestWorld.World->SpawnActor<ABBM1DTileMapActor>();
+	TestNotNull(TEXT("ABBM1DTileMapActor 스폰 성공"), TileMap);
+	if (TileMap == nullptr)
+	{
+		return false;
+	}
+
+	// 1. Chest / EventNpc / Combatant 인터페이스 구현 및 정의 주입 검증
+	UBBMChestDefinition* ChestDef = NewObject<UBBMChestDefinition>();
+	UBBMEventNpcDefinition* EventNpcDef = NewObject<UBBMEventNpcDefinition>();
+	TestEqual(TEXT("ChestDef PrimaryAssetType 검증"), ChestDef->GetPrimaryAssetId().PrimaryAssetType, FPrimaryAssetType(BBMPrimaryAssetTypes::Chest));
+	TestEqual(TEXT("EventNpcDef PrimaryAssetType 검증"), EventNpcDef->GetPrimaryAssetId().PrimaryAssetType, FPrimaryAssetType(BBMPrimaryAssetTypes::EventNpc));
+
+	FActorSpawnParameters AlwaysSpawnParams;
+	AlwaysSpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	ABBMChestActorBase* Chest = TestWorld.World->SpawnActor<ABBMChestActorBase>(ABBMChestActorBase::StaticClass(), FTransform::Identity, AlwaysSpawnParams);
+	ABBMEventNpcBase* EventNpc = TestWorld.World->SpawnActor<ABBMEventNpcBase>(ABBMEventNpcBase::StaticClass(), FTransform::Identity, AlwaysSpawnParams);
+	ABBMCombatantBase* Combatant = TestWorld.World->SpawnActor<ABBMCombatantBase>(ABBMCombatantBase::StaticClass(), FTransform::Identity, AlwaysSpawnParams);
+	TestNotNull(TEXT("Chest 스폰"), Chest);
+	TestNotNull(TEXT("EventNpc 스폰"), EventNpc);
+	TestNotNull(TEXT("Combatant 스폰"), Combatant);
+	if (Chest == nullptr || EventNpc == nullptr || Combatant == nullptr)
+	{
+		return false;
+	}
+
+	IBBMRailActorInterface::Execute_SetRailActorDefinition(Chest, ChestDef);
+	IBBMRailActorInterface::Execute_SetRailActorDefinition(EventNpc, EventNpcDef);
+	TestTrue(TEXT("ChestDefinition 주입 일치 검증"), Chest->GetChestDefinition() == ChestDef);
+	TestTrue(TEXT("EventNpcDefinition 주입 일치 검증"), EventNpc->GetEventNpcDefinition() == EventNpcDef);
+	TestEqual(TEXT("초기 Combatant LaneIndex == INDEX_NONE"), IBBMRailActorInterface::Execute_GetLaneIndex(Combatant), INDEX_NONE);
+
+	// 2. 인터페이스 미구현 액터 배치 방어 검증
+	AActor* PlainActor = TestWorld.World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, AlwaysSpawnParams);
+	TestFalse(TEXT("IBBMRailActorInterface 미구현 액터는 레인 배치 거부되어야 함"), TileMap->PlaceActorInLane(EBBMCombatLane::EnemyLane, PlainActor, 0));
+
+	// 3. Chest(슬롯 0), EventNpc(슬롯 1) 배치 -> SwapSlots -> ShiftLane -> RemoveActorFromLane 검증
+	TestTrue(TEXT("Chest 슬롯 0 배치 성공"), TileMap->PlaceActorInLane(EBBMCombatLane::EnemyLane, Chest, 0));
+	TestTrue(TEXT("EventNpc 슬롯 1 배치 성공"), TileMap->PlaceActorInLane(EBBMCombatLane::EnemyLane, EventNpc, 1));
+	TestEqual(TEXT("Chest LaneIndex == 0"), IBBMRailActorInterface::Execute_GetLaneIndex(Chest), 0);
+	TestEqual(TEXT("EventNpc LaneIndex == 1"), IBBMRailActorInterface::Execute_GetLaneIndex(EventNpc), 1);
+	TestEqual(TEXT("Chest 위치 == EnemySlot 0"), Chest->GetActorLocation(), TileMap->GetSlotTransform(EBBMCombatLane::EnemyLane, 0).GetLocation());
+
+	TileMap->SwapSlots(EBBMCombatLane::EnemyLane, 0, 1);
+	TestEqual(TEXT("SwapSlots 후 EventNpc LaneIndex == 0"), IBBMRailActorInterface::Execute_GetLaneIndex(EventNpc), 0);
+	TestEqual(TEXT("SwapSlots 후 Chest LaneIndex == 1"), IBBMRailActorInterface::Execute_GetLaneIndex(Chest), 1);
+	TestEqual(TEXT("SwapSlots 후 EventNpc 위치 == EnemySlot 0"), EventNpc->GetActorLocation(), TileMap->GetSlotTransform(EBBMCombatLane::EnemyLane, 0).GetLocation());
+	TestEqual(TEXT("SwapSlots 후 Chest 위치 == EnemySlot 1"), Chest->GetActorLocation(), TileMap->GetSlotTransform(EBBMCombatLane::EnemyLane, 1).GetLocation());
+
+	TileMap->ShiftLane(EBBMCombatLane::EnemyLane, EBBMLaneShiftDirection::Backward, 1);
+	TestEqual(TEXT("Backward 시프트 후 EventNpc LaneIndex == 1"), IBBMRailActorInterface::Execute_GetLaneIndex(EventNpc), 1);
+	TestEqual(TEXT("Backward 시프트 후 Chest LaneIndex == 2"), IBBMRailActorInterface::Execute_GetLaneIndex(Chest), 2);
+	TestEqual(TEXT("Backward 시프트 후 최전방 유효 액터는 EventNpc 유지"), TileMap->GetFrontlineActor(EBBMCombatLane::EnemyLane), Cast<AActor>(EventNpc));
+
+	TileMap->ShiftLane(EBBMCombatLane::EnemyLane, EBBMLaneShiftDirection::Frontward, 1);
+	TestEqual(TEXT("Frontward 복귀 후 EventNpc LaneIndex == 0"), IBBMRailActorInterface::Execute_GetLaneIndex(EventNpc), 0);
+
+	TestTrue(TEXT("EventNpc 제거 성공"), TileMap->RemoveActorFromLane(EventNpc));
+	TestEqual(TEXT("제거된 EventNpc LaneIndex == INDEX_NONE"), IBBMRailActorInterface::Execute_GetLaneIndex(EventNpc), INDEX_NONE);
+	TestEqual(TEXT("제거 후 당겨진 Chest LaneIndex == 0"), IBBMRailActorInterface::Execute_GetLaneIndex(Chest), 0);
+
+	IBBMRailActorInterface::Execute_StartDissolve(Chest);
+	IBBMRailActorInterface::Execute_StartDissolve(EventNpc);
+
+	if (PlainActor != nullptr)
+	{
+		PlainActor->Destroy();
+	}
+
 	return true;
 }
 

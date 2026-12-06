@@ -1,6 +1,9 @@
 #include "Level/BBMGameModeBase.h"
 #include "Save/BBMGameDataSubsystem.h"
+#include "Stage/BBMStageSubsystem.h"
+#include "UI/ViewModel/Common/BBMLoadingViewModel.h"
 #include "UI/ViewModel/Common/BBMSaveIndicatorViewModel.h"
+#include "UI/Widget/Common/BBMLoadingWidget.h"
 #include "UI/Widget/Common/BBMSaveIndicatorWidget.h"
 #include "WorldUISubsystem.h"
 #include "Widget/WorldUserWidgetBase.h"
@@ -12,6 +15,7 @@
 namespace BBMGameModeWidgetKeys
 {
 	static const FName SaveIndicator(TEXT("SaveIndicator"));
+	static const FName Loading(TEXT("Loading"));
 }
 
 ABBMGameModeBase::ABBMGameModeBase()
@@ -27,6 +31,14 @@ ABBMGameModeBase::ABBMGameModeBase()
 	SaveIndicatorConfig.WidgetConfig.WidgetClass = UBBMSaveIndicatorWidget::StaticClass();
 	SaveIndicatorConfig.ViewModelConfig.ViewModelClass = UBBMSaveIndicatorViewModel::StaticClass();
 	AutoCreateUIs.Add(SaveIndicatorConfig);
+
+	// 모든 레벨에서 공통 사용하는 로딩 UI를 자동 생성 목록에 등록함
+	FBBMWorldUIConfig LoadingConfig;
+	LoadingConfig.WidgetKey = BBMGameModeWidgetKeys::Loading;
+	LoadingConfig.CreationPhase = EBBMWidgetCreationPhase::BeforeEncounter;
+	LoadingConfig.WidgetConfig.WidgetClass = UBBMLoadingWidget::StaticClass();
+	LoadingConfig.ViewModelConfig.ViewModelClass = UBBMLoadingViewModel::StaticClass();
+	AutoCreateUIs.Add(LoadingConfig);
 }
 
 void ABBMGameModeBase::BeginPlay()
@@ -118,6 +130,13 @@ void ABBMGameModeBase::InitializeLevelSpecificGameMode()
 				SaveIndicatorVM->FinishInitialization();
 				BindSaveIndicatorDelegates(SaveIndicatorVM);
 			}
+
+			UBBMLoadingViewModel* LoadingVM = UISS->GetViewModelAs<UBBMLoadingViewModel>(BBMGameModeWidgetKeys::Loading);
+			if (LoadingVM != nullptr)
+			{
+				LoadingVM->FinishInitialization();
+				BindStageTransitionDelegates(LoadingVM);
+			}
 		}
 	}
 }
@@ -129,6 +148,7 @@ void ABBMGameModeBase::PostInitializeLevelSpecificGameMode()
 void ABBMGameModeBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	UnbindSaveIndicatorDelegates();
+	UnbindStageTransitionDelegates();
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -233,4 +253,106 @@ void ABBMGameModeBase::HandleSaveCompleted(bool bInSuccess)
 	}
 
 	SaveIndicatorVM->RequestToCloseWithAnim();
+}
+
+void ABBMGameModeBase::BindStageTransitionDelegates(UBBMLoadingViewModel* LoadingVM)
+{
+	UnbindStageTransitionDelegates();
+
+	UGameInstance* GameInstance = GetGameInstance();
+	if (GameInstance == nullptr)
+	{
+		return;
+	}
+
+	UBBMStageSubsystem* StageSubsystem = GameInstance->GetSubsystem<UBBMStageSubsystem>();
+	if (StageSubsystem == nullptr)
+	{
+		return;
+	}
+
+	TransitionStartedHandle = StageSubsystem->OnTransitionStartedNative.AddUObject(
+		this,
+		&ABBMGameModeBase::HandleStageTransitionStarted
+	);
+	TransitionPreparedHandle = StageSubsystem->OnTransitionPreparedNative.AddUObject(
+		this,
+		&ABBMGameModeBase::HandleStageTransitionPrepared
+	);
+}
+
+void ABBMGameModeBase::UnbindStageTransitionDelegates()
+{
+	if (UGameInstance* GameInstance = GetGameInstance())
+	{
+		if (UBBMStageSubsystem* StageSubsystem = GameInstance->GetSubsystem<UBBMStageSubsystem>())
+		{
+			if (TransitionStartedHandle.IsValid() == true)
+			{
+				StageSubsystem->OnTransitionStartedNative.Remove(TransitionStartedHandle);
+			}
+			if (TransitionPreparedHandle.IsValid() == true)
+			{
+				StageSubsystem->OnTransitionPreparedNative.Remove(TransitionPreparedHandle);
+			}
+		}
+	}
+
+	TransitionStartedHandle.Reset();
+	TransitionPreparedHandle.Reset();
+}
+
+UBBMLoadingViewModel* ABBMGameModeBase::GetLoadingViewModel() const
+{
+	UWorld* World = GetWorld();
+	if (World == nullptr)
+	{
+		return nullptr;
+	}
+
+	UWorldUISubsystem* WorldUISubsystem = World->GetSubsystem<UWorldUISubsystem>();
+	if (WorldUISubsystem == nullptr)
+	{
+		return nullptr;
+	}
+
+	return WorldUISubsystem->GetViewModelAs<UBBMLoadingViewModel>(BBMGameModeWidgetKeys::Loading);
+}
+
+void ABBMGameModeBase::HandleStageTransitionStarted()
+{
+	UBBMLoadingViewModel* LoadingVM = GetLoadingViewModel();
+	if (LoadingVM != nullptr)
+	{
+		LoadingVM->RequestToOpenWithAnim();
+	}
+}
+
+void ABBMGameModeBase::HandleStageTransitionPrepared()
+{
+	auto CommitTransition = [this](){
+		if (UGameInstance* GameInstance = GetGameInstance())
+		{
+			if (UBBMStageSubsystem* StageSubsystem = GameInstance->GetSubsystem<UBBMStageSubsystem>())
+			{
+				StageSubsystem->CommitTransition();
+			}
+		}
+	};
+
+	UBBMLoadingViewModel* LoadingVM = GetLoadingViewModel();
+	if (LoadingVM == nullptr)
+	{
+		CommitTransition();
+		return;
+	}
+
+	// 로딩 UI 닫기(FadeOut) 완료 시점에 실제 준비된 전환 커밋을 실행함
+	LoadingVM->RequestToCloseWithAnim(FWorldUIOnWidgetAnimFinishedSignature::CreateWeakLambda(this, [CommitTransition](bool bInterrupted)
+	{
+		if (bInterrupted == false)
+		{
+			CommitTransition();
+		}
+	}));
 }

@@ -10,7 +10,6 @@
 #include "CoreMinimal.h"
 #include "GameFramework/SaveGame.h"
 #include "Save/BBMSaveTypes.h"
-#include "StructUtils/InstancedStruct.h"
 #include "Stage/BBMStageTypes.h"
 #include "BBMRunSaveGame.generated.h"
 
@@ -23,6 +22,13 @@ class BBM_API UBBMRunSaveGame : public USaveGame
 {
 	GENERATED_BODY()
 
+	/* 생성자 */
+public:
+	UBBMRunSaveGame();
+
+	/* 초기화/클리어 */
+	void ResetRunData();
+
 	/* 정적 상수 */
 public:
 	/* 현재 런 세이브 슬롯 고정 이름 */
@@ -30,13 +36,6 @@ public:
 
 	/* 현재 런 세이브 사용자 인덱스 */
 	static constexpr int32 UserIndex = 0;
-
-	/* 생성자 */
-public:
-	UBBMRunSaveGame();
-
-	/* 초기화/클리어 */
-	void ResetRunData();
 
 	/* 프로퍼티 */
 public:
@@ -76,13 +75,9 @@ public:
 	UPROPERTY(Category = "Run|Progression", EditAnywhere, BlueprintReadWrite)
 	int32 CurrentEncounterIndex;
 
-	/* 이번 지역에서 계획된 5회 만남 시퀀스 PrimaryAssetId 목록 */
+	/* 이번 지역에서 계획된 5회 만남 시퀀스 목록 (만남 정의 소프트 참조 + 보상 난수 시드) */
 	UPROPERTY(Category = "Run|Progression", EditAnywhere, BlueprintReadWrite)
-	TArray<FPrimaryAssetId> PlannedEncounterIds;
-
-	/* 이번 지역에서 계획된 5회 만남의 다형성 런타임 데이터 (보물 선택지, 전투 드롭, NPC 소지/요구) */
-	UPROPERTY(Category = "Run|Progression", EditAnywhere, BlueprintReadWrite)
-	TArray<TInstancedStruct<FBBMRuntimeEncounterData>> SavedPlannedEncounters;
+	TArray<FBBMPlannedEncounter> SavedPlannedEncounters;
 
 	/* 재현용 난수 시드 */
 	UPROPERTY(Category = "Run|Progression", EditAnywhere, BlueprintReadWrite)

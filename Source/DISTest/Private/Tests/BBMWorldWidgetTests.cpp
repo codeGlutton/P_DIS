@@ -9,8 +9,12 @@
 #include "Widget/WorldUserWidgetBase.h"
 #include "WorldWidgetTestHelpers.h"
 #include "UI/Widget/Common/BBMLoadingWidget.h"
+#include "UI/ViewModel/Common/BBMLoadingViewModel.h"
 #include "UI/Widget/Common/BBMSaveIndicatorWidget.h"
 #include "UI/ViewModel/Common/BBMSaveIndicatorViewModel.h"
+#include "Global/BBMGlobalDefinition.h"
+#include "Global/BBMGlobalLogic.h"
+#include "Global/DISGlobalSubsystem.h"
 #include "Save/BBMGameDataSubsystem.h"
 #include "WorldUISubsystem.h"
 #include "Components/CanvasPanel.h"
@@ -42,14 +46,16 @@
 #include "UObject/StrongObjectPtr.h"
 #include "Internationalization/Internationalization.h"
 #include "Internationalization/Culture.h"
+#include "Stage/BBMStageSubsystem.h"
+#include "Stage/BBMRegionDefinition.h"
+#include "Stage/BBMEncounterDefinition.h"
+#include "Combat/Pawn/BBMPlayerCharacterDefinition.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
 namespace
 {
-	/**
-	 * 범용 테스트에서 UBBMTitleViewModel 초기화 전 필수 서브 ViewModel 3종을 주입하는 헬퍼
-	 */
+	// 범용 테스트에서 UBBMTitleViewModel 초기화 전 필수 서브 ViewModel 3종을 주입하는 헬퍼
 	void PrepareTitleSubViewModels(UObject* Outer, UWorldViewModelBase* BaseVM)
 	{
 		UBBMTitleViewModel* TitleVM = Cast<UBBMTitleViewModel>(BaseVM);
@@ -67,9 +73,7 @@ namespace
 		TitleVM->SetCreditsViewModel(CreditsVM);
 	}
 
-	/**
-	 * 테스트 월드에서 GFrameCounter를 증가시키며 지정 프레임 수만큼 틱(TimerManager 포함)을 진행하는 헬퍼
-	 */
+	// 테스트 월드에서 GFrameCounter를 증가시키며 지정 프레임 수만큼 틱(TimerManager 포함)을 진행하는 헬퍼
 	void TickTestWorldFrames(UWorld* InWorld, int32 InFrameCount, float InDeltaSeconds)
 	{
 		if (InWorld == nullptr || InFrameCount <= 0)
@@ -452,7 +456,7 @@ bool FBBMWorldUISubsystemTest::RunTest(const FString& Parameters)
 	ConfigA.bOverrideZOrder = true;
 	ConfigA.ZOrderLayer = EWorldWidgetZOrder::Base;
 	UISS->CreateAndRegisterWidgetByConfig(TEXT("WidgetA"), ConfigA);
-	if (UWorldViewModelBase* WidgetAVM = UISS->CreateAndRegisterViewModelByConfig(TEXT("WidgetA"), ValidVMConfig))
+	if (UWorldViewModelBase* WidgetAVM = UISS->CreateAndRegisterViewModelByConfig(TEXT("WidgetA"), ValidVMConfig); WidgetAVM != nullptr)
 	{
 		PrepareTitleSubViewModels(TestWorld.World, WidgetAVM);
 		WidgetAVM->FinishInitialization();
@@ -463,7 +467,7 @@ bool FBBMWorldUISubsystemTest::RunTest(const FString& Parameters)
 	ConfigB.bOverrideZOrder = true;
 	ConfigB.ZOrderLayer = EWorldWidgetZOrder::Popup;
 	UISS->CreateAndRegisterWidgetByConfig(TEXT("WidgetB"), ConfigB);
-	if (UWorldViewModelBase* WidgetBVM = UISS->CreateAndRegisterViewModelByConfig(TEXT("WidgetB"), ValidVMConfig))
+	if (UWorldViewModelBase* WidgetBVM = UISS->CreateAndRegisterViewModelByConfig(TEXT("WidgetB"), ValidVMConfig); WidgetBVM != nullptr)
 	{
 		PrepareTitleSubViewModels(TestWorld.World, WidgetBVM);
 		WidgetBVM->FinishInitialization();
@@ -1813,18 +1817,21 @@ bool FBBMGameModeSaveIndicatorTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
-	// 저장 시작 시 OpenWithAnim, 저장 완료(성공/실패 모두) 시 CloseWithAnim 전환 검증
+	// 저장 시작 시 OpenWithAnim(최소 유지 시간 1.0초), 완료 시 최소 유지 시간 경과 후 CloseWithAnim 전환 검증
 	GameDataSubsystem->OnSaveStartedNative.Broadcast();
 	TestTrue(TEXT("OnSaveStartedNative 브로드캐스트 후 SaveIndicator IsOpen은 true여야 함"), SaveIndicatorVM->IsOpen());
 
 	GameDataSubsystem->OnSaveCompletedNative.Broadcast(true);
-	TestFalse(TEXT("OnSaveCompletedNative(true) 브로드캐스트 후 SaveIndicator IsOpen은 false여야 함"), SaveIndicatorVM->IsOpen());
+	TestTrue(TEXT("최소 유지 시간(1.0초) 경과 전에는 OnSaveCompletedNative(true) 직후에도 SaveIndicator IsOpen은 true여야 함"), SaveIndicatorVM->IsOpen());
+	FTSTicker::GetCoreTicker().Tick(1.1f);
+	TestFalse(TEXT("최소 유지 시간 경과 후 SaveIndicator IsOpen은 false여야 함"), SaveIndicatorVM->IsOpen());
 
 	GameDataSubsystem->OnSaveStartedNative.Broadcast();
 	TestTrue(TEXT("재차 저장 시작 시 SaveIndicator IsOpen은 true여야 함"), SaveIndicatorVM->IsOpen());
 
 	GameDataSubsystem->OnSaveCompletedNative.Broadcast(false);
-	TestFalse(TEXT("OnSaveCompletedNative(false) 실패 완료 시에도 SaveIndicator IsOpen은 false여야 함"), SaveIndicatorVM->IsOpen());
+	FTSTicker::GetCoreTicker().Tick(1.1f);
+	TestFalse(TEXT("OnSaveCompletedNative(false) 실패 완료 후 최소 유지 시간 경과 시 SaveIndicator IsOpen은 false여야 함"), SaveIndicatorVM->IsOpen());
 
 	// EndPlay(Destroy) 이후 대리자 안전 해제 검증
 	TitleGameMode->Destroy();
@@ -2020,6 +2027,433 @@ bool FBBMHoldViewModelMinDurationTest::RunTest(const FString& Parameters)
 		FTSTicker::GetCoreTicker().Tick(0.6f);
 		TestTrue(TEXT("소멸 이후 코어 티커 진행 시 크래시 없이 완료되어야 함"), true);
 	}
+
+	return true;
+}
+
+// 16. UBBMGlobalLogic의 Definition 단위 LoadingTips 등록·중복 방지·DLC 해제 및 랜덤 조회 검증
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FBBMGlobalLoadingTipsTest,
+	"DIS.BBM.WorldWidget.GlobalLoadingTips",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter
+)
+
+bool FBBMGlobalLoadingTipsTest::RunTest(const FString& Parameters)
+{
+	UGameInstance* TestGameInstance = NewObject<UGameInstance>(GEngine);
+	TestNotNull(TEXT("테스트용 UGameInstance 생성 성공"), TestGameInstance);
+	if (TestGameInstance == nullptr)
+	{
+		return false;
+	}
+
+	TestGameInstance->InitializeStandalone();
+	UWorld* TestWorld = TestGameInstance->GetWorld();
+	TestNotNull(TEXT("테스트 월드가 유효해야 함"), TestWorld);
+	if (TestWorld == nullptr)
+	{
+		TestGameInstance->Shutdown();
+		return false;
+	}
+
+	ON_SCOPE_EXIT
+	{
+		TestGameInstance->Shutdown();
+		GEngine->DestroyWorldContext(TestWorld);
+		TestWorld->DestroyWorld(false);
+	};
+
+	UBBMGlobalLogic* GlobalLogic = UDISGlobalSubsystem::GetLogic<UBBMGlobalLogic>(TestWorld);
+	TestNotNull(TEXT("UDISGlobalSubsystem에서 UBBMGlobalLogic 조회 성공"), GlobalLogic);
+	if (GlobalLogic == nullptr)
+	{
+		return false;
+	}
+
+	// 방어 코드 및 초기 빈 상태 검증
+	TestFalse(TEXT("nullptr Definition 등록 시 false를 반환해야 함"), GlobalLogic->RegisterBBMGlobalDefinition(nullptr));
+	TestFalse(TEXT("nullptr Definition 해제 시 false를 반환해야 함"), GlobalLogic->UnregisterBBMGlobalDefinition(nullptr));
+	TestEqual(TEXT("초기 등록된 LoadingTips 개수는 0이어야 함"), GlobalLogic->GetLoadingTips().Num(), 0);
+	TestTrue(TEXT("등록된 Tip이 없을 때 GetRandomLoadingTip은 빈 텍스트여야 함"), GlobalLogic->GetRandomLoadingTip().IsEmpty());
+
+	const FText CoreTipA = FText::FromString(TEXT("CoreTipAlpha"));
+	const FText CoreTipB = FText::FromString(TEXT("CoreTipBeta"));
+	const FText DlcTipA = FText::FromString(TEXT("DlcTipGamma"));
+
+	UBBMGlobalDefinition* CoreDefinition = NewObject<UBBMGlobalDefinition>(GetTransientPackage());
+	UBBMGlobalDefinition* DlcDefinition = NewObject<UBBMGlobalDefinition>(GetTransientPackage());
+	TestNotNull(TEXT("CoreDefinition 생성 성공"), CoreDefinition);
+	TestNotNull(TEXT("DlcDefinition 생성 성공"), DlcDefinition);
+	if (CoreDefinition == nullptr || DlcDefinition == nullptr)
+	{
+		return false;
+	}
+
+	// 빈 문자열 포함 등록 시 빈 항목 필터링 및 동일 Definition 중복 등록 방지 검증
+	CoreDefinition->LoadingTips.Add(CoreTipA);
+	CoreDefinition->LoadingTips.Add(FText::GetEmpty());
+	CoreDefinition->LoadingTips.Add(CoreTipB);
+	TestTrue(TEXT("CoreDefinition 등록 성공"), GlobalLogic->RegisterBBMGlobalDefinition(CoreDefinition));
+	TestEqual(TEXT("빈 팁 필터링 후 등록 개수는 2여야 함"), GlobalLogic->GetLoadingTips().Num(), 2);
+
+	TestTrue(TEXT("동일 CoreDefinition 재등록 시 오류 없이 true 반환"), GlobalLogic->RegisterBBMGlobalDefinition(CoreDefinition));
+	TestEqual(TEXT("중복 등록된 팁은 추가로 누적되지 않아야 함"), GlobalLogic->GetLoadingTips().Num(), 2);
+
+	// DLC 추가 등록 및 GetRandomLoadingTip 유효성 검증
+	DlcDefinition->LoadingTips.Add(DlcTipA);
+	TestTrue(TEXT("DlcDefinition 등록 성공"), GlobalLogic->RegisterBBMGlobalDefinition(DlcDefinition));
+	TestEqual(TEXT("DLC 팁 누적 후 전체 개수는 3이어야 함"), GlobalLogic->GetLoadingTips().Num(), 3);
+
+	auto ContainsIdenticalText = [](const TArray<FText>& InTexts, const FText& InCandidate) -> bool
+	{
+		for (const FText& Entry : InTexts)
+		{
+			if (Entry.IdenticalTo(InCandidate) == true)
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+
+	const TArray<FText> ExpectedAllTips = { CoreTipA, CoreTipB, DlcTipA };
+	for (int32 SampleIndex = 0; SampleIndex < 16; ++SampleIndex)
+	{
+		const FText SampleTip = GlobalLogic->GetRandomLoadingTip();
+		TestFalse(TEXT("무작위 조회된 팁은 비어있지 않아야 함"), SampleTip.IsEmpty());
+		TestTrue(TEXT("무작위 팁은 현재 등록된 팁 풀에 포함되어야 함"), ContainsIdenticalText(ExpectedAllTips, SampleTip));
+	}
+
+	// DLC 1종 해제 시 해당 DLC 팁만 제거되고 코어 팁이 유지되는지 검증
+	TestTrue(TEXT("DlcDefinition 해제 성공"), GlobalLogic->UnregisterBBMGlobalDefinition(DlcDefinition));
+	TestEqual(TEXT("DLC 해제 후 남은 팁 개수는 2여야 함"), GlobalLogic->GetLoadingTips().Num(), 2);
+	TestFalse(TEXT("해제된 DlcTip은 목록에 남지 않아야 함"), ContainsIdenticalText(GlobalLogic->GetLoadingTips(), DlcTipA));
+	TestTrue(TEXT("CoreTipA는 유지되어야 함"), ContainsIdenticalText(GlobalLogic->GetLoadingTips(), CoreTipA));
+	TestTrue(TEXT("CoreTipB는 유지되어야 함"), ContainsIdenticalText(GlobalLogic->GetLoadingTips(), CoreTipB));
+
+	// 코어 해제 및 Deinitialize 정리 검증
+	TestTrue(TEXT("CoreDefinition 해제 성공"), GlobalLogic->UnregisterBBMGlobalDefinition(CoreDefinition));
+	TestEqual(TEXT("모든 Definition 해제 후 팁 개수는 0이어야 함"), GlobalLogic->GetLoadingTips().Num(), 0);
+	TestTrue(TEXT("팁 소진 후 GetRandomLoadingTip은 빈 텍스트여야 함"), GlobalLogic->GetRandomLoadingTip().IsEmpty());
+
+	TestTrue(TEXT("Deinitialize 테스트용 재등록 성공"), GlobalLogic->RegisterBBMGlobalDefinition(CoreDefinition));
+	GlobalLogic->Deinitialize();
+	TestEqual(TEXT("Deinitialize 호출 후 LoadingTips 캐시가 완전히 비워져야 함"), GlobalLogic->GetLoadingTips().Num(), 0);
+
+	return true;
+}
+
+// 17. UBBMLoadingViewModel 오픈 시 랜덤 팁 갱신·FieldNotify·빈 폴백 및 ABBMGameModeBase Loading 자동 등록 검증
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FBBMLoadingViewModelAndGameModeTest,
+	"DIS.BBM.WorldWidget.LoadingViewModelAndGameMode",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter
+)
+
+bool FBBMLoadingViewModelAndGameModeTest::RunTest(const FString& Parameters)
+{
+	// 1. GlobalLogic 부재(Non-World Outer) 환경에서 폴백 및 UWorldHoldViewModelBase 상속 검증
+	UBBMLoadingViewModel* StandaloneVM = NewObject<UBBMLoadingViewModel>(GetTransientPackage());
+	TestNotNull(TEXT("독립 UBBMLoadingViewModel 생성 성공"), StandaloneVM);
+	if (StandaloneVM == nullptr)
+	{
+		return false;
+	}
+
+	TestTrue(TEXT("UBBMLoadingViewModel은 UWorldHoldViewModelBase를 상속해야 함"), StandaloneVM->IsA<UWorldHoldViewModelBase>());
+	StandaloneVM->FinishInitialization();
+	StandaloneVM->OpenWithAnim();
+	TestTrue(TEXT("GlobalLogic 미존재 시 OpenWithAnim 후 CurrentTip은 빈 텍스트 폴백이어야 함"), StandaloneVM->GetCurrentTip().IsEmpty());
+
+	// 2. GameMode BeforeEncounter 자동 등록 및 GlobalLogic 연동 검증
+	UGameInstance* TestGameInstance = NewObject<UGameInstance>(GEngine);
+	TestNotNull(TEXT("테스트용 UGameInstance 생성 성공"), TestGameInstance);
+	if (TestGameInstance == nullptr)
+	{
+		return false;
+	}
+
+	TestGameInstance->InitializeStandalone();
+	UWorld* TestWorld = TestGameInstance->GetWorld();
+	TestNotNull(TEXT("테스트 월드가 유효해야 함"), TestWorld);
+	if (TestWorld == nullptr)
+	{
+		TestGameInstance->Shutdown();
+		return false;
+	}
+
+	ON_SCOPE_EXIT
+	{
+		TestGameInstance->Shutdown();
+		GEngine->DestroyWorldContext(TestWorld);
+		TestWorld->DestroyWorld(false);
+	};
+
+	TestWorld->InitializeActorsForPlay(FURL());
+
+	APlayerController* TestPC = TestWorld->SpawnActor<APlayerController>();
+	TestNotNull(TEXT("기본 APlayerController 스폰 성공"), TestPC);
+	if (TestPC == nullptr)
+	{
+		return false;
+	}
+
+	ABBMTitleGameMode* TitleGameMode = TestWorld->SpawnActor<ABBMTitleGameMode>();
+	TestNotNull(TEXT("테스트용 ABBMTitleGameMode 스폰 성공"), TitleGameMode);
+	if (TitleGameMode == nullptr)
+	{
+		return false;
+	}
+
+	TitleGameMode->DispatchBeginPlay(true);
+
+	UWorldUISubsystem* UISS = TestWorld->GetSubsystem<UWorldUISubsystem>();
+	TestNotNull(TEXT("UWorldUISubsystem 획득 성공"), UISS);
+	if (UISS == nullptr)
+	{
+		return false;
+	}
+
+	UBBMLoadingWidget* LoadingWidget = UISS->GetWidgetAs<UBBMLoadingWidget>(TEXT("Loading"));
+	UBBMLoadingViewModel* LoadingVM = UISS->GetViewModelAs<UBBMLoadingViewModel>(TEXT("Loading"));
+	TestNotNull(TEXT("Loading 위젯이 ABBMGameModeBase::AutoCreateUIs로 자동 등록되어야 함"), LoadingWidget);
+	TestNotNull(TEXT("Loading 뷰모델이 ABBMGameModeBase::AutoCreateUIs로 자동 등록되어야 함"), LoadingVM);
+	if (LoadingWidget == nullptr || LoadingVM == nullptr)
+	{
+		return false;
+	}
+
+	TestFalse(TEXT("초기 Loading IsOpen은 false여야 함"), LoadingVM->IsOpen());
+
+	int32 TipNotifyCount = 0;
+	const FDelegateHandle TipNotifyHandle = LoadingVM->AddFieldValueChangedDelegate(
+		UBBMLoadingViewModel::FFieldNotificationClassDescriptor::CurrentTip,
+		INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateLambda([&TipNotifyCount](UObject* /*InObject*/, UE::FieldNotification::FFieldId /*InFieldId*/)
+		{
+			++TipNotifyCount;
+		})
+	);
+	ON_SCOPE_EXIT
+	{
+		if (IsValid(LoadingVM) == true)
+		{
+			LoadingVM->RemoveFieldValueChangedDelegate(
+				UBBMLoadingViewModel::FFieldNotificationClassDescriptor::CurrentTip,
+				TipNotifyHandle
+			);
+		}
+	};
+
+	// Tip 미등록 상태 오픈 시 빈 텍스트 유지 및 불필요한 FieldNotify 미발생 검증
+	LoadingVM->OpenWithAnim();
+	TestTrue(TEXT("OpenWithAnim 이후 IsOpen은 true여야 함"), LoadingVM->IsOpen());
+	TestTrue(TEXT("팁 풀 부재 시 CurrentTip은 빈 텍스트여야 함"), LoadingVM->GetCurrentTip().IsEmpty());
+	TestEqual(TEXT("동일 빈 텍스트 유지 시 CurrentTip FieldNotify는 발생하지 않아야 함"), TipNotifyCount, 0);
+	LoadingVM->CloseWithAnim();
+	TestFalse(TEXT("CloseWithAnim 이후 IsOpen은 false여야 함"), LoadingVM->IsOpen());
+
+	// GlobalLogic에 Tip 등록 후 RequestToOpenWithAnim 호출 시 CurrentTip 갱신 및 FieldNotify 검증
+	UBBMGlobalLogic* GlobalLogic = UDISGlobalSubsystem::GetLogic<UBBMGlobalLogic>(TestWorld);
+	TestNotNull(TEXT("UBBMGlobalLogic 획득 성공"), GlobalLogic);
+	if (GlobalLogic == nullptr)
+	{
+		return false;
+	}
+
+	const FText TipAlpha = FText::FromString(TEXT("LoadingTipAlpha"));
+	const FText TipBeta = FText::FromString(TEXT("LoadingTipBeta"));
+	UBBMGlobalDefinition* TestDefinition = NewObject<UBBMGlobalDefinition>(GetTransientPackage());
+	TestNotNull(TEXT("테스트용 UBBMGlobalDefinition 생성 성공"), TestDefinition);
+	if (TestDefinition == nullptr)
+	{
+		return false;
+	}
+
+	TestDefinition->LoadingTips.Add(TipAlpha);
+	TestDefinition->LoadingTips.Add(TipBeta);
+	TestTrue(TEXT("테스트 LoadingTips 등록 성공"), GlobalLogic->RegisterBBMGlobalDefinition(TestDefinition));
+
+	LoadingVM->RequestToOpenWithAnim();
+	TestTrue(TEXT("RequestToOpenWithAnim 이후 IsOpen은 true여야 함"), LoadingVM->IsOpen());
+	TestFalse(TEXT("팁 등록 후 오픈 시 CurrentTip이 비어있지 않아야 함"), LoadingVM->GetCurrentTip().IsEmpty());
+	TestTrue(
+		TEXT("갱신된 CurrentTip은 등록된 팁 중 하나여야 함"),
+		LoadingVM->GetCurrentTip().IdenticalTo(TipAlpha) == true || LoadingVM->GetCurrentTip().IdenticalTo(TipBeta) == true
+	);
+	TestEqual(TEXT("유효 팁으로 전환 시 CurrentTip FieldNotify가 1회 발생해야 함"), TipNotifyCount, 1);
+
+	// 팁 해제 후 재오픈 시 빈 텍스트로 초기화되는지 검증
+	LoadingVM->RequestToCloseWithAnim();
+	TestFalse(TEXT("RequestToCloseWithAnim 이후 IsOpen은 false여야 함"), LoadingVM->IsOpen());
+	TestTrue(TEXT("테스트 LoadingTips 해제 성공"), GlobalLogic->UnregisterBBMGlobalDefinition(TestDefinition));
+
+	LoadingVM->OpenWithAnim();
+	TestTrue(TEXT("팁 해제 후 재오픈 시 CurrentTip이 빈 텍스트로 초기화되어야 함"), LoadingVM->GetCurrentTip().IsEmpty());
+	TestEqual(TEXT("빈 텍스트로 복귀 시 CurrentTip FieldNotify가 추가 발생해야 함"), TipNotifyCount, 2);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FBBMSaveIndicatorTransitionDelayTest,
+	"DIS.BBM.WorldWidget.SaveIndicatorTransitionDelay",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter
+)
+
+bool FBBMSaveIndicatorTransitionDelayTest::RunTest(const FString& Parameters)
+{
+	// 1. GameInstance 없는 고립 월드에서 호출 시 안전하게 무시(No-op)되는지 검증
+	UWorld* OrphanWorld = UWorld::CreateWorld(EWorldType::Game, false, TEXT("BBMSaveIndicatorNoGIWorld"));
+	TestNotNull(TEXT("GameInstance 없는 고립 월드 생성 성공"), OrphanWorld);
+	if (OrphanWorld == nullptr)
+	{
+		return false;
+	}
+
+	{
+		FWorldContext& OrphanContext = GEngine->CreateNewWorldContext(EWorldType::Game);
+		OrphanContext.SetCurrentWorld(OrphanWorld);
+		OrphanWorld->InitializeActorsForPlay(FURL());
+
+		ON_SCOPE_EXIT
+		{
+			GEngine->DestroyWorldContext(OrphanWorld);
+			OrphanWorld->DestroyWorld(false);
+		};
+
+		UBBMSaveIndicatorViewModel* OrphanVM = NewObject<UBBMSaveIndicatorViewModel>(OrphanWorld);
+		OrphanVM->FinishInitialization();
+		OrphanVM->OpenWithAnim();
+		OrphanVM->CloseWithAnim();
+	}
+
+	// 2. GameInstance 및 UBBMStageSubsystem 보유 월드에서 오픈/완료/중단/중복 호출 지연 카운트 검증
+	UGameInstance* TestGameInstance = NewObject<UGameInstance>(GEngine);
+	TestNotNull(TEXT("테스트용 UGameInstance 생성 성공"), TestGameInstance);
+	if (TestGameInstance == nullptr)
+	{
+		return false;
+	}
+
+	TestGameInstance->InitializeStandalone();
+	UWorld* TestWorld = TestGameInstance->GetWorld();
+	TestNotNull(TEXT("테스트 월드가 유효해야 함"), TestWorld);
+	if (TestWorld == nullptr)
+	{
+		TestGameInstance->Shutdown();
+		return false;
+	}
+
+	ON_SCOPE_EXIT
+	{
+		TestGameInstance->Shutdown();
+		GEngine->DestroyWorldContext(TestWorld);
+		TestWorld->DestroyWorld(false);
+	};
+
+	TestWorld->InitializeActorsForPlay(FURL());
+
+	UBBMStageSubsystem* StageSubsystem = TestGameInstance->GetSubsystem<UBBMStageSubsystem>();
+	TestNotNull(TEXT("UBBMStageSubsystem 획득 성공"), StageSubsystem);
+	if (StageSubsystem == nullptr)
+	{
+		return false;
+	}
+
+	UBBMCombatEncounterDefinition* CombatDef = NewObject<UBBMCombatEncounterDefinition>();
+	UBBMCombatEncounterDefinition* BossDef = NewObject<UBBMCombatEncounterDefinition>();
+	CombatDef->EncounterType = EBBMEncounterType::Combat;
+	BossDef->EncounterType = EBBMEncounterType::BossCombat;
+
+	UBBMRegionDefinition* RegionA = NewObject<UBBMRegionDefinition>();
+	RegionA->EncounterPools[0].EncountersPool.Add(CombatDef);
+	RegionA->BossEncountersPool.Add(BossDef);
+
+	UBBMPlayerCharacterDefinition* PlayerDef = NewObject<UBBMPlayerCharacterDefinition>();
+	PlayerDef->StartRegionDefinition = RegionA;
+
+	UBBMSaveIndicatorViewModel* SaveIndicatorVM = NewObject<UBBMSaveIndicatorViewModel>(TestWorld);
+	SaveIndicatorVM->FinishInitialization();
+
+	UDualAnimTransition* OpenCloseTransition = SaveIndicatorVM->GetOpenCloseTransition();
+	TestNotNull(TEXT("OpenCloseTransition 인스턴스 획득 성공"), OpenCloseTransition);
+	if (OpenCloseTransition == nullptr)
+	{
+		return false;
+	}
+
+	// 2-1. 프레젠테이션 핸들러 미바인딩 시 즉시 완료되어 지연 카운트가 0으로 복귀하는지 검증
+	SaveIndicatorVM->OpenWithAnim();
+	TestEqual(TEXT("프레젠테이션 핸들러 미바인딩 오픈 시 즉시 완료되어 지연 카운트는 0이어야 함"), StageSubsystem->GetTransitionPreparationDelayCount(), 0);
+	SaveIndicatorVM->CloseWithAnim();
+
+	// 2-2. 비동기 오픈 애니메이션 진행 중 지연 카운트 +1 유지 -> Stage 전환 준비 보류 -> 완료 시 0 복귀 및 준비 완료 검증
+	UBBMRegionDefinition* DummyPresentationOwner = NewObject<UBBMRegionDefinition>(TestWorld);
+	int32 StartHandlerCallCount = 0;
+	int32 EndHandlerCallCount = 0;
+	OpenCloseTransition->BindPresentationHandlers(
+		DummyPresentationOwner,
+		FWorldUIOnPresentationTransitionRequestedSignature::CreateLambda([&StartHandlerCallCount](bool /*bInWithAnim*/)
+		{
+			++StartHandlerCallCount;
+		}),
+		FWorldUIOnPresentationTransitionRequestedSignature::CreateLambda([&EndHandlerCallCount](bool /*bInWithAnim*/)
+		{
+			++EndHandlerCallCount;
+		})
+	);
+
+	int32 TransitionPreparedCount = 0;
+	const FDelegateHandle PreparedHandle = StageSubsystem->OnTransitionPreparedNative.AddLambda([&TransitionPreparedCount]()
+	{
+		++TransitionPreparedCount;
+	});
+	ON_SCOPE_EXIT
+	{
+		if (IsValid(StageSubsystem) == true)
+		{
+			StageSubsystem->OnTransitionPreparedNative.Remove(PreparedHandle);
+		}
+		if (IsValid(OpenCloseTransition) == true && IsValid(DummyPresentationOwner) == true)
+		{
+			OpenCloseTransition->ClearPresentationHandlers(DummyPresentationOwner);
+		}
+	};
+
+	SaveIndicatorVM->OpenWithAnim();
+	TestEqual(TEXT("비동기 오픈 시작 핸들러 1회 호출"), StartHandlerCallCount, 1);
+	TestEqual(TEXT("오픈 애니메이션 시작 직후 지연 카운트는 1이어야 함"), StageSubsystem->GetTransitionPreparationDelayCount(), 1);
+	TestEqual(TEXT("오픈 애니메이션 중 OpenState는 Starting이어야 함"), SaveIndicatorVM->GetOpenState(), EDualAnimState::Starting);
+
+	// 이미 점유 중일 때 중복 OpenWithAnim/Open 호출에도 지연 카운트가 1을 유지하는지 검증
+	SaveIndicatorVM->OpenWithAnim();
+	SaveIndicatorVM->Open();
+	TestEqual(TEXT("중복 오픈 요청 시 지연 카운트가 중복 증가하지 않고 1을 유지해야 함"), StageSubsystem->GetTransitionPreparationDelayCount(), 1);
+
+	TestTrue(TEXT("세이브 인디케이터 오픈 중 StartNewRun 개시 성공"), StageSubsystem->StartNewRun(PlayerDef));
+	TestTrue(TEXT("StartNewRun Pending 전환이 활성 상태여야 함"), StageSubsystem->HasPendingTransition());
+	TestFalse(TEXT("오픈 애니메이션 완료 전에는 IsTransitionPrepared가 false여야 함"), StageSubsystem->IsTransitionPrepared());
+	TestEqual(TEXT("오픈 애니메이션 완료 전에는 OnTransitionPreparedNative가 보류되어야 함"), TransitionPreparedCount, 0);
+	TestFalse(TEXT("준비 보류 중 CommitTransition은 false여야 함"), StageSubsystem->CommitTransition());
+
+	OpenCloseTransition->NotifyStartTransitionFinished();
+	TestEqual(TEXT("오픈 애니메이션 완료 후 지연 카운트는 0으로 감소해야 함"), StageSubsystem->GetTransitionPreparationDelayCount(), 0);
+	TestTrue(TEXT("지연 카운트 0 도달 즉시 IsTransitionPrepared가 true로 재평가되어야 함"), StageSubsystem->IsTransitionPrepared());
+	TestEqual(TEXT("지연 카운트 0 도달 시 OnTransitionPreparedNative가 1회 발송되어야 함"), TransitionPreparedCount, 1);
+	TestTrue(TEXT("준비 완료 후 CommitTransition 성공"), StageSubsystem->CommitTransition());
+
+	// 2-3. 클로즈 완료 후 재오픈 -> 오픈 도중 CloseWithAnim으로 중단 시 bInterrupted 해제 검증
+	SaveIndicatorVM->CloseWithAnim();
+	OpenCloseTransition->NotifyEndTransitionFinished();
+	TestEqual(TEXT("클로즈 완료 후 EndHandler 1회 호출"), EndHandlerCallCount, 1);
+
+	SaveIndicatorVM->OpenWithAnim();
+	TestEqual(TEXT("재오픈 시작 후 지연 카운트는 1이어야 함"), StageSubsystem->GetTransitionPreparationDelayCount(), 1);
+
+	SaveIndicatorVM->CloseWithAnim();
+	TestEqual(TEXT("오픈 도중 CloseWithAnim으로 중단 시 OnFinishOpening(true)로 지연 카운트가 0으로 복귀해야 함"), StageSubsystem->GetTransitionPreparationDelayCount(), 0);
+
+	OpenCloseTransition->NotifyEndTransitionFinished();
 
 	return true;
 }

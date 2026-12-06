@@ -5,13 +5,22 @@
  *********************************************************************/
 
 #include "Stage/BBMEventNpcBase.h"
+#include "Stage/BBMEventNpcDefinition.h"
+#include "Stage/BBMRailActorDefinition.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #if WITH_EDITORONLY_DATA
 #include "Components/ArrowComponent.h"
 #endif
 
-ABBMEventNpcBase::ABBMEventNpcBase()
+ABBMEventNpcBase::ABBMEventNpcBase() :
+	CapsuleComponent(nullptr),
+	Mesh(nullptr),
+#if WITH_EDITORONLY_DATA
+	ArrowComponent(nullptr),
+#endif
+	EventNpcDefinition(nullptr),
+	LaneIndex(INDEX_NONE)
 {
 	PrimaryActorTick.bCanEverTick = false;
 
@@ -45,6 +54,60 @@ ABBMEventNpcBase::ABBMEventNpcBase()
 #endif
 }
 
+void ABBMEventNpcBase::PostInitializeComponents()
+{
+	Super::PostInitializeComponents();
+
+	if (EventNpcDefinition != nullptr)
+	{
+		IBBMRailActorInterface::Execute_InitializeFromDefinition(this);
+	}
+}
+
+void ABBMEventNpcBase::SetRailActorDefinition_Implementation(const UBBMRailActorDefinition* InDefinition)
+{
+	if (InDefinition == nullptr)
+	{
+		EventNpcDefinition = nullptr;
+		return;
+	}
+
+	const UBBMEventNpcDefinition* CastedNpcDef = Cast<UBBMEventNpcDefinition>(InDefinition);
+	if (CastedNpcDef == nullptr)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[ABBMEventNpcBase::SetRailActorDefinition] Definition '%s' is not UBBMEventNpcDefinition."), *InDefinition->GetName());
+		return;
+	}
+
+	EventNpcDefinition = CastedNpcDef;
+	IBBMRailActorInterface::Execute_InitializeFromDefinition(this);
+}
+
+void ABBMEventNpcBase::InitializeFromDefinition_Implementation()
+{
+	// [TODO] 이벤트 NPC 정적 정의 기반 외형·상호작용 초기화 연동 예정
+}
+
+int32 ABBMEventNpcBase::GetLaneIndex_Implementation() const
+{
+	return LaneIndex;
+}
+
+void ABBMEventNpcBase::SetLaneIndex_Implementation(int32 InLaneIndex)
+{
+	LaneIndex = FMath::Max<int32>(INDEX_NONE, InLaneIndex);
+}
+
+void ABBMEventNpcBase::StartDissolve_Implementation()
+{
+	// [TODO] 이벤트 NPC 디졸브 퇴장 연출 구현 예정
+}
+
+const UBBMEventNpcDefinition* ABBMEventNpcBase::GetEventNpcDefinition() const
+{
+	return EventNpcDefinition;
+}
+
 UCapsuleComponent* ABBMEventNpcBase::GetCapsuleComponent() const
 {
 	return CapsuleComponent;
@@ -54,4 +117,3 @@ USkeletalMeshComponent* ABBMEventNpcBase::GetMesh() const
 {
 	return Mesh;
 }
-

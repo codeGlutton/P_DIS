@@ -1,10 +1,3 @@
-/*****************************************************************//**
- * @file   BBMTitleViewModelTests.cpp
- * @brief  BBM(비트 배낭 상인) 타이틀 MVVM 뷰모델 및 월드 위젯 서브시스템 연동 단위 테스트
- * @details ViewModel 수명 주기, 세이브 유무에 따른 이어하기 버튼 Hidden 가시성 제어 및 네비게이션 액션 검증
- * @date   2026-11-07
- *********************************************************************/
-
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
 #include "Engine/World.h"
@@ -64,9 +57,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
-/**
- * GameInstance 및 서브시스템을 포함하는 테스트 월드 스코프 구조체
- */
+// GameInstance 및 서브시스템을 포함하는 테스트 월드 스코프 구조체
 struct FBBMMVVMScopedTestWorld
 {
 	UWorld* World = nullptr;
@@ -105,9 +96,7 @@ struct FBBMMVVMScopedTestWorld
 
 namespace
 {
-	/**
-	 * TitleViewModel 필수 서브 뷰모델 3종을 생성·초기화하여 TitleVM에 주입하는 테스트 헬퍼
-	 */
+	// TitleViewModel 필수 서브 뷰모델 3종을 생성·초기화하여 TitleVM에 주입하는 테스트 헬퍼
 	void AssignDefaultSubViewModels(UObject* Outer, UBBMTitleViewModel* TitleVM)
 	{
 		if (Outer == nullptr || TitleVM == nullptr)
@@ -776,21 +765,23 @@ bool FBBMSettingsViewModelAndSubsystemTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("ResetToDefaults 후 Cancel 시 직전 Apply 값(0.6)으로 롤백되어야 함"), GameDataSS->GetUserSettingsData().DialogueVolume, 0.6f);
 	SettingsVM->Close();
 
-	// ResetToDefaults 호출 시 GameDataSubsystem 기본값 복원 및 ViewModel 대리자 동기화 검증
+	// 닫힌 상태에서 ResetToDefaults 호출 시 GameDataSubsystem 기본값 복원 후, 다음 Open() 시 ViewModel 동기화 검증
 	SettingsVM->ResetToDefaults();
 	TestTrue(TEXT("ResetToDefaults 후 Subsystem 설정이 기본값과 일치해야 함"), GameDataSS->GetUserSettingsData() == DefaultSnapshot);
-	TestEqual(TEXT("ResetToDefaults 후 ViewModel DialogueVolume이 대리자를 통해 기본값으로 동기화되어야 함"), SettingsVM->GetDialogueVolume(), DefaultSnapshot.DialogueVolume);
+	SettingsVM->Open();
+	TestEqual(TEXT("ResetToDefaults 이후 Open 시 ViewModel DialogueVolume이 기본값으로 동기화되어야 함"), SettingsVM->GetDialogueVolume(), DefaultSnapshot.DialogueVolume);
 	TestEqual(
-		TEXT("ResetToDefaults 후 ViewModel BeatVisualAssist가 대리자를 통해 기본값으로 동기화되어야 함"),
+		TEXT("ResetToDefaults 이후 Open 시 ViewModel BeatVisualAssist가 기본값으로 동기화되어야 함"),
 		SettingsVM->GetEnableBeatVisualAssist(),
 		(DefaultSnapshot.bEnableBeatVisualAssist == true) ? ECheckBoxState::Checked : ECheckBoxState::Unchecked
 	);
 	TestEqual(
-		TEXT("ResetToDefaults 후 ViewModel VSyncEnabled가 대리자를 통해 기본값으로 동기화되어야 함"),
+		TEXT("ResetToDefaults 이후 Open 시 ViewModel VSyncEnabled가 기본값으로 동기화되어야 함"),
 		SettingsVM->GetVSyncEnabled(),
 		(DefaultSnapshot.bVSyncEnabled == true) ? ECheckBoxState::Checked : ECheckBoxState::Unchecked
 	);
-	TestEqual(TEXT("ResetToDefaults 후 ViewModel LanguageKey가 대리자를 통해 기본값 키로 동기화되어야 함"), SettingsVM->GetLanguageKey(), FName(TEXT("Korean")));
+	TestEqual(TEXT("ResetToDefaults 이후 Open 시 ViewModel LanguageKey가 기본값 키로 동기화되어야 함"), SettingsVM->GetLanguageKey(), FName(TEXT("Korean")));
+	SettingsVM->Close();
 
 	// 5-6. Apply된 .sav가 존재하는 상태에서 새 Subsystem 초기화 시 자동 초기 복원 검증
 	{
@@ -2273,10 +2264,11 @@ bool FBBMTitleWidgetLogoCultureTest::RunTest(const FString& Parameters)
 		LayerRootSlate.Reset();
 	};
 
-	// SetBrushFromSoftTexture의 비동기 로드 콜백 완료를 동기 테스트에서 대기함
+	// SetBrushFromSoftTexture의 비동기 로드 콜백(FStreamableDelegateDelayHelper, World == nullptr) 완료를 동기 테스트에서 대기함
 	auto FlushSoftTextureStreaming = [&TestWorld]()
 	{
 		FlushAsyncLoading();
+		FTickableGameObject::TickObjects(nullptr, LEVELTICK_All, false, 0.016f);
 		FTickableGameObject::TickObjects(TestWorld.World, LEVELTICK_All, false, 0.016f);
 	};
 

@@ -9,7 +9,6 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
-#include "StructUtils/InstancedStruct.h"
 #include "Stage/BBMStageTypes.h"
 #include "Save/BBMSaveTypes.h"
 
@@ -80,7 +79,7 @@ public:
 	 * @param InMerchant 현재 레벨에 스폰되어 있는 플레이어 상인 폰
 	 * @param InCurrentRegionId 현재 머무는 지역 에셋 PrimaryAssetId
 	 * @param InNextEncounterIndex 다음 만남 인덱스 번호 (1~5)
-	 * @param InPlannedEncounters 계획된 5회 만남 시퀀스 에셋 ID 목록
+	 * @param InPlannedEncounters 계획된 5회 만남 시퀀스 목록 (만남 정의 참조 + 보상 시드)
 	 * @param InRngSeed 현재 재현 난수 시드
 	 */
 	UFUNCTION(Category = "BBM|Save", BlueprintCallable)
@@ -88,18 +87,8 @@ public:
 		const ABBMPlayerMerchantBase* InMerchant,
 		const FPrimaryAssetId& InCurrentRegionId,
 		int32 InNextEncounterIndex,
-		const TArray<FPrimaryAssetId>& InPlannedEncounters,
+		const TArray<FBBMPlannedEncounter>& InPlannedEncounters,
 		int32 InRngSeed
-	);
-
-	/* C++ 전용: 다형성 런타임 인카운터 데이터 포함 레벨 데이터 추출 및 갱신 */
-	void ExtractLevelData(
-		const ABBMPlayerMerchantBase* InMerchant,
-		const FPrimaryAssetId& InCurrentRegionId,
-		int32 InNextEncounterIndex,
-		const TArray<FPrimaryAssetId>& InPlannedEncounters,
-		int32 InRngSeed,
-		const TArray<TInstancedStruct<FBBMRuntimeEncounterData>>& InRuntimeEncounters
 	);
 
 	/* 비동기 파일 저장 및 로드 파이프라인 */
@@ -164,10 +153,6 @@ public:
 	/* 게임 오버 또는 최종 클리어 시 런 데이터 삭제 */
 	UFUNCTION(Category = "BBM|Save", BlueprintCallable)
 	void ClearCurrentRunData();
-
-	/* 유저 환경설정 변경 통지 대리자 */
-public:
-	FBBMOnUserSettingsChanged OnUserSettingsChanged;
 
 	/* 세이브 파일 안전 백업 및 복구 헬퍼 */
 public:
@@ -259,18 +244,21 @@ public:
 	/* 비동기 세이브 완료 시 호출되는 대리자 (C++ 네이티브 바인딩용) */
 	FBBMSaveOperationEvent OnSaveCompletedNative;
 
+	/* 유저 환경설정 변경 통지 대리자 */
+	FBBMOnUserSettingsChanged OnUserSettingsChanged;
+
 	/* 멤버 프로퍼티 */
 protected:
 	/* 게임 전체에 걸쳐 유지되는 영구 유저 설정 및 메타 데이터 */
-	UPROPERTY(Category = "BBM|Save", Transient, BlueprintReadOnly)
+	UPROPERTY(Category = "BBM|Save", BlueprintReadOnly, Transient)
 	TObjectPtr<UBBMUserSaveGame> UserSaveData;
 
 	/* 현재 게임 트라이(Run) 동안 유지되는 단일 런 세이브 데이터 */
-	UPROPERTY(Category = "BBM|Save", Transient, BlueprintReadOnly)
+	UPROPERTY(Category = "BBM|Save", BlueprintReadOnly, Transient)
 	TObjectPtr<UBBMRunSaveGame> CurrentRunData;
 
 	/* 현재 비동기 세이브/로드가 진행 중인지 여부 */
-	UPROPERTY(Category = "BBM|Save", Transient, BlueprintReadOnly)
+	UPROPERTY(Category = "BBM|Save", BlueprintReadOnly, Transient)
 	bool bIsAsyncOperationInProgress;
 
 	/* 초기 뷰포트 생성 시점 화면 설정 복원 델리게이트 핸들 */
@@ -280,27 +268,27 @@ protected:
 	bool bAppliedInitialViewportSettings = false;
 
 	/* 런타임 리매핑이 적용되는 복제 Input Mapping Context */
-	UPROPERTY(Category = "BBM|Input", Transient, BlueprintReadOnly)
+	UPROPERTY(Category = "BBM|Input", BlueprintReadOnly, Transient)
 	TObjectPtr<UInputMappingContext> RuntimeIMC;
 
 	/* GlobalSettings에서 로드해 캐싱한 원본 Default IMC */
-	UPROPERTY(Category = "BBM|Input", Transient, BlueprintReadOnly)
+	UPROPERTY(Category = "BBM|Input", BlueprintReadOnly, Transient)
 	TObjectPtr<UInputMappingContext> CachedDefaultIMC;
 
 	/* Shift·Alt·Ctrl 모디파이어 판정용 원본 Input Mapping Context */
-	UPROPERTY(Category = "BBM|Input", Transient, BlueprintReadOnly)
+	UPROPERTY(Category = "BBM|Input", BlueprintReadOnly, Transient)
 	TObjectPtr<UInputMappingContext> CachedModifierIMC;
 
 	/* Chord Trigger Shift 조합 판정용 Input Action */
-	UPROPERTY(Category = "BBM|Input", Transient, BlueprintReadOnly)
+	UPROPERTY(Category = "BBM|Input", BlueprintReadOnly, Transient)
 	TObjectPtr<const UInputAction> CachedShiftChordAction;
 
 	/* Chord Trigger Ctrl 조합 판정용 Input Action */
-	UPROPERTY(Category = "BBM|Input", Transient, BlueprintReadOnly)
+	UPROPERTY(Category = "BBM|Input", BlueprintReadOnly, Transient)
 	TObjectPtr<const UInputAction> CachedCtrlChordAction;
 
 	/* Chord Trigger Alt 조합 판정용 Input Action */
-	UPROPERTY(Category = "BBM|Input", Transient, BlueprintReadOnly)
+	UPROPERTY(Category = "BBM|Input", BlueprintReadOnly, Transient)
 	TObjectPtr<const UInputAction> CachedAltChordAction;
 
 	/* Initialize 시 Default IMC에서 추출한 카테고리별 기본 키 매핑 정보 목록 */

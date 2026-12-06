@@ -1,20 +1,13 @@
-/*****************************************************************//**
- * @file   BBMGameDataSubsystem.cpp
- * @brief  BBM(비트 배낭 상인) 영속 게임 데이터(PersistData) 및 비동기 파일 저장 총괄 서브시스템 구현
- * @date   2026-11-03
- *********************************************************************/
-
 #include "Save/BBMGameDataSubsystem.h"
 #include "Save/BBMUserSaveGame.h"
 #include "Save/BBMRunSaveGame.h"
 #include "Combat/Pawn/BBMPlayerMerchantBase.h"
-#include "Combat/Pawn/BBMCharacterDefinition.h"
+#include "Combat/Pawn/BBMCombatantDefinition.h"
 #include "Combat/Pawn/BBMPlayerCharacterDefinition.h"
 #include "Stage/BBMRegionDefinition.h"
 #include "Combat/GAS/BBMAttributeSet.h"
 #include "Inventory/BBMInventoryComponent.h"
 #include "Inventory/BBMInventory.h"
-#include "Inventory/BBMInventorySlot.h"
 #include "Item/DISItemStack.h"
 #include "Item/DISItemEntry.h"
 #include "Item/DISItemDefinition.h"
@@ -30,6 +23,7 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/AssetManager.h"
 #include "GameFramework/GameUserSettings.h"
 #include "Sound/SoundClass.h"
 #include "Sound/SoundMix.h"
@@ -78,7 +72,7 @@ void UBBMGameDataSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	if (UGameplayStatics::DoesSaveGameExist(UBBMUserSaveGame::SlotName, UBBMUserSaveGame::UserIndex) == true)
 	{
 		USaveGame* Loaded = UGameplayStatics::LoadGameFromSlot(UBBMUserSaveGame::SlotName, UBBMUserSaveGame::UserIndex);
-		if (UBBMUserSaveGame* CastedUser = Cast<UBBMUserSaveGame>(Loaded))
+		if (UBBMUserSaveGame* CastedUser = Cast<UBBMUserSaveGame>(Loaded); CastedUser != nullptr)
 		{
 			UserSaveData = CastedUser;
 		}
@@ -89,7 +83,7 @@ void UBBMGameDataSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	if (UGameplayStatics::DoesSaveGameExist(UBBMRunSaveGame::SlotName, UBBMRunSaveGame::UserIndex) == true)
 	{
 		USaveGame* Loaded = UGameplayStatics::LoadGameFromSlot(UBBMRunSaveGame::SlotName, UBBMRunSaveGame::UserIndex);
-		if (UBBMRunSaveGame* CastedRun = Cast<UBBMRunSaveGame>(Loaded))
+		if (UBBMRunSaveGame* CastedRun = Cast<UBBMRunSaveGame>(Loaded); CastedRun != nullptr)
 		{
 			CurrentRunData = CastedRun;
 		}
@@ -158,9 +152,14 @@ void UBBMGameDataSubsystem::ResetAndInitializeNewRun(const UBBMPlayerCharacterDe
 		if (PlayerDef != nullptr)
 		{
 			CurrentRunData->PlayerCharacterId = PlayerDef->GetPrimaryAssetId();
-			if (const UBBMRegionDefinition* StartRegion = PlayerDef->GetStartRegionDefinition())
+			const TSoftObjectPtr<UBBMRegionDefinition>& StartRegionRef = PlayerDef->GetStartRegionDefinition();
+			if (const UBBMRegionDefinition* LoadedStartRegion = StartRegionRef.Get(); LoadedStartRegion != nullptr)
 			{
-				CurrentRunData->CurrentRegionId = StartRegion->GetPrimaryAssetId();
+				CurrentRunData->CurrentRegionId = LoadedStartRegion->GetPrimaryAssetId();
+			}
+			else if (UAssetManager* AssetManager = UAssetManager::GetIfInitialized(); AssetManager != nullptr && StartRegionRef.IsNull() == false)
+			{
+				CurrentRunData->CurrentRegionId = AssetManager->GetPrimaryAssetIdForPath(StartRegionRef.ToSoftObjectPath());
 			}
 		}
 	}
@@ -180,20 +179,8 @@ void UBBMGameDataSubsystem::ExtractLevelData(
 	const ABBMPlayerMerchantBase* InMerchant,
 	const FPrimaryAssetId& InCurrentRegionId,
 	int32 InNextEncounterIndex,
-	const TArray<FPrimaryAssetId>& InPlannedEncounters,
+	const TArray<FBBMPlannedEncounter>& InPlannedEncounters,
 	int32 InRngSeed)
-{
-	static const TArray<TInstancedStruct<FBBMRuntimeEncounterData>> EmptyRuntimeEncounters;
-	ExtractLevelData(InMerchant, InCurrentRegionId, InNextEncounterIndex, InPlannedEncounters, InRngSeed, EmptyRuntimeEncounters);
-}
-
-void UBBMGameDataSubsystem::ExtractLevelData(
-	const ABBMPlayerMerchantBase* InMerchant,
-	const FPrimaryAssetId& InCurrentRegionId,
-	int32 InNextEncounterIndex,
-	const TArray<FPrimaryAssetId>& InPlannedEncounters,
-	int32 InRngSeed,
-	const TArray<TInstancedStruct<FBBMRuntimeEncounterData>>& InRuntimeEncounters)
 {
 	if (CurrentRunData == nullptr)
 	{
@@ -203,8 +190,7 @@ void UBBMGameDataSubsystem::ExtractLevelData(
 	CurrentRunData->bHasActiveRun = true;
 	CurrentRunData->CurrentRegionId = InCurrentRegionId;
 	CurrentRunData->CurrentEncounterIndex = InNextEncounterIndex;
-	CurrentRunData->PlannedEncounterIds = InPlannedEncounters;
-	CurrentRunData->SavedPlannedEncounters = InRuntimeEncounters;
+	CurrentRunData->SavedPlannedEncounters = InPlannedEncounters;
 	CurrentRunData->RngSeed = InRngSeed;
 
 	if (InMerchant == nullptr)
@@ -213,13 +199,13 @@ void UBBMGameDataSubsystem::ExtractLevelData(
 	}
 
 	// 플레이어 캐릭터 정의 식별자 추출
-	if (const UBBMCharacterDefinition* CharDef = InMerchant->GetCharacterDefinition())
+	if (const UBBMCombatantDefinition* CombatantDef = InMerchant->GetCombatantDefinition(); CombatantDef != nullptr)
 	{
-		CurrentRunData->PlayerCharacterId = CharDef->GetPrimaryAssetId();
+		CurrentRunData->PlayerCharacterId = CombatantDef->GetPrimaryAssetId();
 	}
 
 	// GAS 어트리뷰트 스탯 추출
-	if (const UBBMAttributeSet* AttrSet = InMerchant->GetAttributeSet())
+	if (const UBBMAttributeSet* AttrSet = InMerchant->GetAttributeSet(); AttrSet != nullptr)
 	{
 		CurrentRunData->CurrentHealth = AttrSet->GetHealth();
 		CurrentRunData->MaxHealth = AttrSet->GetMaxHealth();
@@ -303,7 +289,7 @@ void UBBMGameDataSubsystem::LoadCurrentRunAsync(FSimpleDelegate OnComplete)
 {
 	LoadGameAsyncInternal(UBBMRunSaveGame::SlotName, UBBMRunSaveGame::UserIndex, [this, OnComplete](USaveGame* LoadedGame, bool /* bSuccess */)
 	{
-		if (UBBMRunSaveGame* Casted = Cast<UBBMRunSaveGame>(LoadedGame))
+		if (UBBMRunSaveGame* Casted = Cast<UBBMRunSaveGame>(LoadedGame); Casted != nullptr)
 		{
 			CurrentRunData = Casted;
 		}
@@ -315,7 +301,7 @@ void UBBMGameDataSubsystem::K2_LoadCurrentRunAsync(FBBMAsyncSaveCompleteDynamicD
 {
 	LoadGameAsyncInternal(UBBMRunSaveGame::SlotName, UBBMRunSaveGame::UserIndex, [this, OnComplete](USaveGame* LoadedGame, bool bSuccess)
 	{
-		if (UBBMRunSaveGame* Casted = Cast<UBBMRunSaveGame>(LoadedGame))
+		if (UBBMRunSaveGame* Casted = Cast<UBBMRunSaveGame>(LoadedGame); Casted != nullptr)
 		{
 			CurrentRunData = Casted;
 		}
@@ -335,7 +321,7 @@ void UBBMGameDataSubsystem::LoadUserSettingAsync(FSimpleDelegate OnComplete)
 {
 	LoadGameAsyncInternal(UBBMUserSaveGame::SlotName, UBBMUserSaveGame::UserIndex, [this, OnComplete](USaveGame* LoadedGame, bool /* bSuccess */)
 	{
-		if (UBBMUserSaveGame* Casted = Cast<UBBMUserSaveGame>(LoadedGame))
+		if (UBBMUserSaveGame* Casted = Cast<UBBMUserSaveGame>(LoadedGame); Casted != nullptr)
 		{
 			UserSaveData = Casted;
 			ApplyUserSettingsRuntime(GetUserSettingsData());
@@ -519,7 +505,7 @@ void UBBMGameDataSubsystem::InitializeInputMappingsFromSettings()
 		const FName CategoryKey(*CategoryText.ToString());
 
 		int32 CategoryIndex = INDEX_NONE;
-		if (const int32* FoundCategoryIndex = CategoryIndexMap.Find(CategoryKey))
+		if (const int32* FoundCategoryIndex = CategoryIndexMap.Find(CategoryKey); FoundCategoryIndex != nullptr)
 		{
 			CategoryIndex = *FoundCategoryIndex;
 		}
@@ -651,7 +637,7 @@ void UBBMGameDataSubsystem::ApplyAudioSettingsInternal(const FBBMUserSettingsDat
 			continue;
 		}
 
-		if (USoundClass* SoundClass = Pair.Key->LoadSynchronous())
+		if (USoundClass* SoundClass = Pair.Key->LoadSynchronous(); SoundClass != nullptr)
 		{
 			AudioDevice->SetSoundMixClassOverride(SoundMix, SoundClass, Pair.Value, 1.0f, 0.0f, false);
 		}
@@ -753,9 +739,9 @@ void UBBMGameDataSubsystem::SaveGameAsyncInternal(
 	int32 InUserIndex,
 	TFunction<void(bool)> OnComplete)
 {
-	if (InSaveGame == nullptr || InSlotName.IsEmpty())
+	if (InSaveGame == nullptr || InSlotName.IsEmpty() == true)
 	{
-		if (OnComplete)
+		if (static_cast<bool>(OnComplete) == true)
 		{
 			OnComplete(false);
 		}
@@ -767,7 +753,7 @@ void UBBMGameDataSubsystem::SaveGameAsyncInternal(
 	const bool bSerialized = UGameplayStatics::SaveGameToMemory(InSaveGame, *SaveDataRef);
 	if (bSerialized == false || SaveDataRef->Num() == 0)
 	{
-		if (OnComplete)
+		if (static_cast<bool>(OnComplete) == true)
 		{
 			OnComplete(false);
 		}
@@ -828,7 +814,7 @@ void UBBMGameDataSubsystem::SaveGameAsyncInternal(
 					WeakThis->OnSaveCompleted.Broadcast(bSaved);
 				}
 			}
-			if (OnComplete)
+			if (static_cast<bool>(OnComplete) == true)
 			{
 				OnComplete(bSaved);
 			}
@@ -841,9 +827,9 @@ void UBBMGameDataSubsystem::LoadGameAsyncInternal(
 	int32 InUserIndex,
 	TFunction<void(USaveGame*, bool)> OnComplete)
 {
-	if (InSlotName.IsEmpty())
+	if (InSlotName.IsEmpty() == true)
 	{
-		if (OnComplete)
+		if (static_cast<bool>(OnComplete) == true)
 		{
 			OnComplete(nullptr, false);
 		}
@@ -884,13 +870,13 @@ void UBBMGameDataSubsystem::LoadGameAsyncInternal(
 				LoadedObject = UGameplayStatics::LoadGameFromMemory(*LoadedBytesRef);
 			}
 
-			if (WeakThis.IsValid())
+			if (WeakThis.IsValid() == true)
 			{
 				WeakThis->bIsAsyncOperationInProgress = false;
 			}
 
 			const bool bSuccess = (LoadedObject != nullptr);
-			if (OnComplete)
+			if (static_cast<bool>(OnComplete) == true)
 			{
 				OnComplete(LoadedObject, bSuccess);
 			}

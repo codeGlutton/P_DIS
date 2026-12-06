@@ -1,28 +1,22 @@
 /*****************************************************************//**
  * @file   BBMCombatManagerSubsystem.cpp
- * @brief  BBM(비트 배낭 상인) 인카운터 액터 스폰/제거 및 1D 타일 라인 전투 관리 월드 서브시스템 구현
+ * @brief  BBM(비트 배낭 상인) 1D 타일 라인 전투 및 턴 시뮬레이션 관리 월드 서브시스템 구현
  * @date   2026-11-04
  *********************************************************************/
 
 #include "Combat/BBMCombatManagerSubsystem.h"
-#include "Combat/BBM1DTileMapActor.h"
+#include "Stage/BBM1DTileMapActor.h"
+#include "Stage/BBMRailActorInterface.h"
+#include "Stage/BBMEncounterSubsystem.h"
+#include "Item/BBMBeatTypes.h"
 #include "Global/BBMGlobalSettings.h"
 #include "Combat/Pawn/BBMCombatantBase.h"
 #include "Combat/Pawn/BBMPlayerMerchantBase.h"
 #include "Combat/Pawn/BBMAICombatantBase.h"
-#include "Combat/Pawn/BBMAICombatantDefinition.h"
-#include "Combat/Pawn/BBMPlayerCharacterDefinition.h"
 #include "Combat/GAS/BBMAttributeSet.h"
-#include "Stage/BBMStageTypes.h"
-#include "Stage/BBMEncounterDefinition.h"
-#include "Stage/BBMChestActorBase.h"
-#include "Stage/BBMEventNpcBase.h"
-#include "Level/BBMWorldSettings.h"
-#include "Save/BBMGameDataSubsystem.h"
 #include "Item/BBMItemEntry.h"
 #include "Item/DISItemStack.h"
 #include "Inventory/BBMInventoryComponent.h"
-#include "Animation/AnimInstance.h"
 #include "GameplayEffect.h"
 #include "AbilitySystemComponent.h"
 #include "Engine/World.h"
@@ -57,303 +51,73 @@ UBBMCombatManagerSubsystem::UBBMCombatManagerSubsystem()
 void UBBMCombatManagerSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
-	ClearCurrentEncounter();
+	ResetCombatState();
 }
 
 void UBBMCombatManagerSubsystem::Deinitialize()
 {
-	ClearCurrentEncounter();
+	ResetCombatState();
 	Super::Deinitialize();
 }
 
-bool UBBMCombatManagerSubsystem::SetupEncounter(
-	const FBBMRuntimeEncounterData* RuntimeData,
-	AActor* RoomStartPointActor,
-	const UBBMPlayerCharacterDefinition* PlayerDef,
-	TSubclassOf<ABBM1DTileMapActor> InTileMapClass
-)
-{
-	// 1단계: 이전 만남 액터 전량 정리
-	ClearCurrentEncounter();
-
-	if (RuntimeData == nullptr)
-	{
-		return false;
-	}
-
-	UWorld* World = GetWorld();
-	if (World == nullptr)
-	{
-		return false;
-	}
-
-	const UBBMEncounterDefinition* EncounterDef = RuntimeData->EncounterDefinition.LoadSynchronous();
-	if (EncounterDef == nullptr)
-	{
-		return false;
-	}
-
-	// 1D 배틀 타일 라인의 기준 중앙점(Center Point) 및 방향 계산
-	const FTransform CenterTransform = RoomStartPointActor ? RoomStartPointActor->GetActorTransform() : FTransform::Identity;
-	const FVector CenterLocation = CenterTransform.GetLocation();
-	const FRotator CenterRotation = CenterTransform.GetRotation().Rotator();
-	const FVector LineForward = CenterTransform.GetRotation().GetForwardVector();
-
-	// 1D 타일 맵 액터 스폰 (중앙점에 위치하여 아군 3칸, 적군 3칸의 타일 및 슬롯 트랜스폼 제공)
-	TSubclassOf<ABBM1DTileMapActor> TileClass = InTileMapClass;
-	if (TileClass == nullptr)
-	{
-		TileClass = ABBM1DTileMapActor::StaticClass();
-	}
-	FActorSpawnParameters TileSpawnParams;
-	TileSpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	ActiveTileMapActor = World->SpawnActor<ABBM1DTileMapActor>(TileClass, CenterTransform, TileSpawnParams);
-	if (ActiveTileMapActor != nullptr)
-	{
-		SpawnedEncounterActors.Add(ActiveTileMapActor);
-	}
-
-	// 1D 배틀 라인 중앙점 기준 좌우 배치 간격 (Centimeters, TileMap 미생성 시 폴백용)
-	constexpr float FallbackCenterOffset = 180.0f;
-	constexpr float FallbackSlotSpacing = 120.0f;
-
-	// 2단계: 플레이어 상인 배치 (ActiveTileMapActor의 아군 0번 슬롯 트랜스폼 활용)
-	const FTransform PlayerTransform = ActiveTileMapActor
-		? ActiveTileMapActor->GetSlotTransform(EBBMCombatLane::AllyLane, 0)
-		: FTransform(CenterRotation, CenterLocation - (LineForward * FallbackCenterOffset));
-	const FVector PlayerLocation = PlayerTransform.GetLocation();
-	const FRotator PlayerRotation = PlayerTransform.GetRotation().Rotator();
-
-	if (ActivePlayerMerchant == nullptr || !IsValid(ActivePlayerMerchant))
-	{
-		TSubclassOf<ABBMPlayerMerchantBase> MerchantClass = ABBMPlayerMerchantBase::StaticClass();
-		if (PlayerDef != nullptr)
-		{
-			if (UClass* LoadedClass = PlayerDef->GetPawnClass().LoadSynchronous())
-			{
-				if (LoadedClass->IsChildOf(ABBMPlayerMerchantBase::StaticClass()))
-				{
-					MerchantClass = LoadedClass;
-				}
-			}
-		}
-
-		ActivePlayerMerchant = World->SpawnActorDeferred<ABBMPlayerMerchantBase>(
-			MerchantClass,
-			PlayerTransform,
-			nullptr,
-			nullptr,
-			ESpawnActorCollisionHandlingMethod::AlwaysSpawn
-		);
-
-		if (ActivePlayerMerchant != nullptr)
-		{
-			// PostInitializeComponents 및 BeginPlay 실행 전에 CharacterDefinition을 우선 주입하여 초기화 무결성 보장
-			if (PlayerDef != nullptr)
-			{
-				ActivePlayerMerchant->SetCharacterDefinition(PlayerDef);
-			}
-
-			ActivePlayerMerchant->FinishSpawning(PlayerTransform);
-
-			// 런 세이브 데이터가 존재할 경우 플레이어 상인에게 세이브 데이터(체력, 골드, 배낭 슬롯, 장비) 역방향 복원 적용
-			if (UGameInstance* GI = World->GetGameInstance())
-			{
-				if (UBBMGameDataSubsystem* GameData = GI->GetSubsystem<UBBMGameDataSubsystem>())
-				{
-					if (GameData->HasActiveRun() == true)
-					{
-						GameData->ApplyRunDataToMerchant(ActivePlayerMerchant);
-					}
-				}
-			}
-		}
-	}
-	else
-	{
-		// 이전 인카운터에서 유지된 상인 위치 텔레포트
-		ActivePlayerMerchant->SetActorLocationAndRotation(
-			PlayerLocation,
-			PlayerRotation,
-			false,
-			nullptr,
-			ETeleportType::TeleportPhysics
-		);
-	}
-
-	const EBBMEncounterType EncType = EncounterDef->GetEncounterType();
-
-	// 3단계: 만남 유형별 액터 스폰 및 배치 (적/상자/NPC: 중앙점 오른쪽 +LineForward 방향)
-	const FRotator FacingPlayerRotation = (CenterRotation + FRotator(0.0f, 180.0f, 0.0f)).GetNormalized();
-
-	if (EncType == EBBMEncounterType::Treasure)
-	{
-		if (const UBBMTreasureEncounterDefinition* TreasureDef = Cast<UBBMTreasureEncounterDefinition>(EncounterDef))
-		{
-			TSubclassOf<ABBMChestActorBase> ChestClass = TreasureDef->ChestClass.LoadSynchronous();
-			if (ChestClass == nullptr)
-			{
-				ChestClass = ABBMChestActorBase::StaticClass();
-			}
-
-			// 상자는 적군 0번 슬롯에 플레이어를 마주보게 배치
-			const FTransform ChestTransform = ActiveTileMapActor
-				? ActiveTileMapActor->GetSlotTransform(EBBMCombatLane::EnemyLane, 0)
-				: FTransform(FacingPlayerRotation, CenterLocation + (LineForward * (FallbackCenterOffset * 0.5f)));
-
-			FActorSpawnParameters SpawnParams;
-			SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-			ABBMChestActorBase* SpawnedChest = World->SpawnActor<ABBMChestActorBase>(ChestClass, ChestTransform, SpawnParams);
-			if (SpawnedChest != nullptr)
-			{
-				SpawnedEncounterActors.Add(SpawnedChest);
-			}
-		}
-		return true;
-	}
-	else if (EncType == EBBMEncounterType::Event)
-	{
-		const FBBMRuntimeEventEncounterData* EventData = static_cast<const FBBMRuntimeEventEncounterData*>(RuntimeData);
-		const TArray<FBBMRuntimeNpcData>& NpcList = EventData->EventNpcs;
-
-		for (int32 i = 0; i < NpcList.Num(); ++i)
-		{
-			TSubclassOf<ABBMEventNpcBase> NpcClass = NpcList[i].NpcClass.LoadSynchronous();
-			if (NpcClass == nullptr)
-			{
-				NpcClass = ABBMEventNpcBase::StaticClass();
-			}
-
-			const FTransform NpcTransform = ActiveTileMapActor
-				? ActiveTileMapActor->GetSlotTransform(EBBMCombatLane::EnemyLane, i)
-				: FTransform(FacingPlayerRotation, CenterLocation + (LineForward * (FallbackCenterOffset + (i * FallbackSlotSpacing))));
-
-			FActorSpawnParameters SpawnParams;
-			SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-			ABBMEventNpcBase* SpawnedNpc = World->SpawnActor<ABBMEventNpcBase>(NpcClass, NpcTransform, SpawnParams);
-			if (SpawnedNpc != nullptr)
-			{
-				SpawnedEncounterActors.Add(SpawnedNpc);
-			}
-		}
-		return true;
-	}
-	else if (EncType == EBBMEncounterType::Combat || EncType == EBBMEncounterType::BossCombat)
-	{
-		ActiveCombatEncounterDef = Cast<UBBMCombatEncounterDefinition>(EncounterDef);
-		TArray<ABBMAICombatantBase*> SpawnedMonsters;
-		if (const UBBMCombatEncounterDefinition* CombatDef = Cast<UBBMCombatEncounterDefinition>(EncounterDef))
-		{
-			int32 MonsterIndex = 0;
-			for (const TSoftObjectPtr<UBBMAICombatantDefinition>& MonsterDefPtr : CombatDef->GetMonsterList())
-			{
-				if (const UBBMAICombatantDefinition* MonsterDef = MonsterDefPtr.LoadSynchronous())
-				{
-					TSubclassOf<ABBMAICombatantBase> AIClass = ABBMAICombatantBase::StaticClass();
-					if (UClass* LoadedClass = MonsterDef->GetPawnClass().LoadSynchronous())
-					{
-						if (LoadedClass->IsChildOf(ABBMAICombatantBase::StaticClass()))
-						{
-							AIClass = LoadedClass;
-						}
-					}
-
-					const FTransform MonsterTransform = ActiveTileMapActor
-						? ActiveTileMapActor->GetSlotTransform(EBBMCombatLane::EnemyLane, MonsterIndex)
-						: FTransform(FacingPlayerRotation, CenterLocation + (LineForward * (FallbackCenterOffset + (MonsterIndex * FallbackSlotSpacing))));
-
-					ABBMAICombatantBase* MonsterActor = World->SpawnActorDeferred<ABBMAICombatantBase>(
-						AIClass,
-						MonsterTransform,
-						nullptr,
-						nullptr,
-						ESpawnActorCollisionHandlingMethod::AlwaysSpawn
-					);
-
-					if (MonsterActor != nullptr)
-					{
-						// PostInitializeComponents 및 BeginPlay 실행 전에 CharacterDefinition을 우선 주입하여 초기화 무결성 보장
-						MonsterActor->SetCharacterDefinition(MonsterDef);
-						MonsterActor->FinishSpawning(MonsterTransform);
-
-						SpawnedMonsters.Add(MonsterActor);
-						SpawnedEncounterActors.Add(MonsterActor);
-					}
-					++MonsterIndex;
-				}
-			}
-		}
-
-		// 1D 전투 라인 초기 진형 구축 (아군: ActivePlayerMerchant, 적군: SpawnedMonsters)
-		InitializeBattleFormation(ActivePlayerMerchant, SpawnedMonsters);
-		return true;
-	}
-
-	return false;
-}
-
-bool UBBMCombatManagerSubsystem::SetupEncounterFromInstancedStruct(
-	const TInstancedStruct<FBBMRuntimeEncounterData>& InEncounterData,
-	AActor* RoomStartPointActor,
-	const UBBMPlayerCharacterDefinition* PlayerDef,
-	TSubclassOf<ABBM1DTileMapActor> InTileMapClass
-)
-{
-	if (InEncounterData.IsValid() == false)
-	{
-		return false;
-	}
-
-	return SetupEncounter(InEncounterData.GetPtr<FBBMRuntimeEncounterData>(), RoomStartPointActor, PlayerDef, InTileMapClass);
-}
-
-void UBBMCombatManagerSubsystem::ClearCurrentEncounter()
+void UBBMCombatManagerSubsystem::ResetCombatState()
 {
 	StopTurnVisualPlayback(true);
 
-	ActiveCombatEncounterDef = nullptr;
-	ActiveTileMapActor = nullptr;
+	if (ABBM1DTileMapActor* TileMap = BattleTileMapActor.Get(); IsValid(TileMap) == true)
+	{
+		TileMap->ClearAllLanes();
+	}
+
+	BattleTileMapActor.Reset();
+	EncounterSubsystemRef.Reset();
 	ActiveBeatRangeHandles.Empty();
 	PendingRewardItemIds.Empty();
-
-	// 1D 라인 슬롯 비우기
-	AllyLane.Slots.Empty();
-	EnemyLane.Slots.Empty();
-
-	// 스폰되었던 인카운터 액터들 안전 파괴
-	for (const TWeakObjectPtr<AActor>& ActorPtr : SpawnedEncounterActors)
-	{
-		if (ActorPtr.IsValid() == true)
-		{
-			ActorPtr->Destroy();
-		}
-	}
-	SpawnedEncounterActors.Empty();
 }
 
-void UBBMCombatManagerSubsystem::InitializeBattleFormation(ABBMPlayerMerchantBase* Merchant, const TArray<ABBMAICombatantBase*>& Monsters)
+void UBBMCombatManagerSubsystem::SetEncounterContext(ABBM1DTileMapActor* InTileMapActor, UBBMEncounterSubsystem* InEncounterSubsystem)
 {
-	AllyLane.Slots.Empty();
-	EnemyLane.Slots.Empty();
+	BattleTileMapActor = InTileMapActor;
+	EncounterSubsystemRef = InEncounterSubsystem;
+}
 
-	// 아군 레인: 플레이어 상인을 최전방 Index 0에 배치 및 전투 시작 시 초기 배낭 위치 스냅샷 기록
+void UBBMCombatManagerSubsystem::InitializeBattleFormation(ABBMPlayerMerchantBase* Merchant, const TArray<ABBMAICombatantBase*>& Monsters, ABBM1DTileMapActor* InTileMapActor)
+{
+	if (InTileMapActor != nullptr)
+	{
+		BattleTileMapActor = InTileMapActor;
+	}
+
+	ABBM1DTileMapActor* TileMap = BattleTileMapActor.Get();
+	if (IsValid(TileMap) == false)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[UBBMCombatManagerSubsystem::InitializeBattleFormation] BattleTileMapActor is null."));
+		return;
+	}
+
+	// 아군 레인: 플레이어 상인을 최전방 Index 0에 배치 요청 및 초기 배낭 위치 스냅샷 기록
+	TArray<AActor*> AllyActors;
 	if (Merchant != nullptr)
 	{
-		AllyLane.Slots.Add(Merchant);
+		AllyActors.Add(Merchant);
 		if (UBBMInventoryComponent* InvenComp = Merchant->GetInventoryComponent())
 		{
 			InvenComp->CaptureInitialItemPlacements();
 		}
 	}
+	TileMap->InitializeLane(EBBMCombatLane::AllyLane, AllyActors);
 
-	// 적군 레인: 몬스터들을 Index 0부터 차례로 배치
+	// 적군 레인: 몬스터들을 Index 0부터 순차 배치 요청
+	TArray<AActor*> EnemyActors;
+	EnemyActors.Reserve(Monsters.Num());
 	for (ABBMAICombatantBase* Monster : Monsters)
 	{
 		if (Monster != nullptr)
 		{
-			EnemyLane.Slots.Add(Monster);
+			EnemyActors.Add(Monster);
 		}
 	}
+	TileMap->InitializeLane(EBBMCombatLane::EnemyLane, EnemyActors);
 }
 
 bool UBBMCombatManagerSubsystem::AddCombatantToLane(EBBMCombatLane Lane, ABBMCombatantBase* Combatant, int32 PreferredSlotIndex)
@@ -363,18 +127,23 @@ bool UBBMCombatManagerSubsystem::AddCombatantToLane(EBBMCombatLane Lane, ABBMCom
 		return false;
 	}
 
-	FBBM1DCombatLane& TargetLane = (Lane == EBBMCombatLane::AllyLane) ? AllyLane : EnemyLane;
-
-	if (PreferredSlotIndex >= 0 && PreferredSlotIndex < TargetLane.Slots.Num())
+	ABBM1DTileMapActor* TileMap = BattleTileMapActor.Get();
+	if (IsValid(TileMap) == false)
 	{
-		TargetLane.Slots.Insert(Combatant, PreferredSlotIndex);
-	}
-	else
-	{
-		TargetLane.Slots.Add(Combatant);
+		UE_LOG(LogTemp, Warning, TEXT("[UBBMCombatManagerSubsystem::AddCombatantToLane] BattleTileMapActor is null."));
+		return false;
 	}
 
-	return true;
+	const bool bPlaced = TileMap->PlaceActorInLane(Lane, Combatant, PreferredSlotIndex);
+	if (bPlaced == true)
+	{
+		if (UBBMEncounterSubsystem* EncounterSS = EncounterSubsystemRef.Get(); IsValid(EncounterSS) == true)
+		{
+			EncounterSS->RegisterEncounterActor(Combatant);
+		}
+	}
+
+	return bPlaced;
 }
 
 bool UBBMCombatManagerSubsystem::RemoveCombatantFromLane(ABBMCombatantBase* Combatant)
@@ -384,45 +153,30 @@ bool UBBMCombatManagerSubsystem::RemoveCombatantFromLane(ABBMCombatantBase* Comb
 		return false;
 	}
 
-	bool bRemoved = false;
-	for (int32 i = 0; i < AllyLane.Slots.Num(); ++i)
+	ABBM1DTileMapActor* TileMap = BattleTileMapActor.Get();
+	if (IsValid(TileMap) == false)
 	{
-		if (AllyLane.Slots[i].Get() == Combatant)
-		{
-			AllyLane.Slots.RemoveAt(i);
-			bRemoved = true;
-			break;
-		}
+		return false;
 	}
 
-	if (bRemoved == false)
-	{
-		for (int32 i = 0; i < EnemyLane.Slots.Num(); ++i)
-		{
-			if (EnemyLane.Slots[i].Get() == Combatant)
-			{
-				EnemyLane.Slots.RemoveAt(i);
-				bRemoved = true;
-				break;
-			}
-		}
-	}
-
-	return bRemoved;
+	// 사망 후 디졸브 중이거나 방 종료 전까지 SpawnedEncounterActors 추적은 유지하고 레인 슬롯에서만 제외함
+	return TileMap->RemoveActorFromLane(Combatant);
 }
 
 ABBMCombatantBase* UBBMCombatManagerSubsystem::GetFrontlineCombatant(EBBMCombatLane Lane, bool bLivingOnly) const
 {
-	const FBBM1DCombatLane& TargetLane = (Lane == EBBMCombatLane::AllyLane) ? AllyLane : EnemyLane;
-
-	for (const TWeakObjectPtr<ABBMCombatantBase>& SlotPtr : TargetLane.Slots)
+	const ABBM1DTileMapActor* TileMap = BattleTileMapActor.Get();
+	if (IsValid(TileMap) == false)
 	{
-		if (ABBMCombatantBase* Combatant = SlotPtr.Get())
+		return nullptr;
+	}
+
+	for (AActor* Actor : TileMap->GetActorsInLane(Lane))
+	{
+		ABBMCombatantBase* Combatant = Cast<ABBMCombatantBase>(Actor);
+		if (Combatant != nullptr && (bLivingOnly == false || Combatant->IsDead() == false))
 		{
-			if (bLivingOnly == false || Combatant->IsDead() == false)
-			{
-				return Combatant;
-			}
+			return Combatant;
 		}
 	}
 
@@ -437,17 +191,21 @@ ABBMCombatantBase* UBBMCombatManagerSubsystem::GetLivingFrontlineCombatant(EBBMC
 TArray<ABBMCombatantBase*> UBBMCombatManagerSubsystem::GetCombatantsInLane(EBBMCombatLane Lane, bool bLivingOnly) const
 {
 	TArray<ABBMCombatantBase*> List;
-	const FBBM1DCombatLane& TargetLane = (Lane == EBBMCombatLane::AllyLane) ? AllyLane : EnemyLane;
-	List.Reserve(TargetLane.Slots.Num());
-
-	for (const TWeakObjectPtr<ABBMCombatantBase>& SlotPtr : TargetLane.Slots)
+	const ABBM1DTileMapActor* TileMap = BattleTileMapActor.Get();
+	if (IsValid(TileMap) == false)
 	{
-		if (ABBMCombatantBase* Combatant = SlotPtr.Get())
+		return List;
+	}
+
+	const TArray<AActor*> LaneActors = TileMap->GetActorsInLane(Lane);
+	List.Reserve(LaneActors.Num());
+
+	for (AActor* Actor : LaneActors)
+	{
+		ABBMCombatantBase* Combatant = Cast<ABBMCombatantBase>(Actor);
+		if (Combatant != nullptr && (bLivingOnly == false || Combatant->IsDead() == false))
 		{
-			if (bLivingOnly == false || Combatant->IsDead() == false)
-			{
-				List.Add(Combatant);
-			}
+			List.Add(Combatant);
 		}
 	}
 
@@ -462,27 +220,21 @@ TArray<ABBMCombatantBase*> UBBMCombatManagerSubsystem::GetLivingCombatantsInLane
 TArray<ABBMCombatantBase*> UBBMCombatManagerSubsystem::GetAllCombatants(bool bLivingOnly) const
 {
 	TArray<ABBMCombatantBase*> ResultList;
-	ResultList.Reserve(AllyLane.Slots.Num() + EnemyLane.Slots.Num());
-
-	for (const TWeakObjectPtr<ABBMCombatantBase>& SlotPtr : AllyLane.Slots)
+	const ABBM1DTileMapActor* TileMap = BattleTileMapActor.Get();
+	if (IsValid(TileMap) == false)
 	{
-		if (ABBMCombatantBase* Combatant = SlotPtr.Get())
-		{
-			if (bLivingOnly == false || Combatant->IsDead() == false)
-			{
-				ResultList.Add(Combatant);
-			}
-		}
+		return ResultList;
 	}
 
-	for (const TWeakObjectPtr<ABBMCombatantBase>& SlotPtr : EnemyLane.Slots)
+	const TArray<AActor*> AllActors = TileMap->GetAllLaneActors();
+	ResultList.Reserve(AllActors.Num());
+
+	for (AActor* Actor : AllActors)
 	{
-		if (ABBMCombatantBase* Combatant = SlotPtr.Get())
+		ABBMCombatantBase* Combatant = Cast<ABBMCombatantBase>(Actor);
+		if (Combatant != nullptr && (bLivingOnly == false || Combatant->IsDead() == false))
 		{
-			if (bLivingOnly == false || Combatant->IsDead() == false)
-			{
-				ResultList.Add(Combatant);
-			}
+			ResultList.Add(Combatant);
 		}
 	}
 
@@ -496,48 +248,17 @@ TArray<ABBMCombatantBase*> UBBMCombatManagerSubsystem::GetAllLivingCombatants() 
 
 void UBBMCombatManagerSubsystem::ShiftLane(EBBMCombatLane Lane, EBBMLaneShiftDirection Direction, int32 StepCount)
 {
-	if (StepCount <= 0)
+	if (ABBM1DTileMapActor* TileMap = BattleTileMapActor.Get(); IsValid(TileMap) == true)
 	{
-		return;
-	}
-
-	FBBM1DCombatLane& TargetLane = (Lane == EBBMCombatLane::AllyLane) ? AllyLane : EnemyLane;
-	if (TargetLane.Slots.IsEmpty() == true)
-	{
-		return;
-	}
-
-	if (Direction == EBBMLaneShiftDirection::Backward)
-	{
-		// 후퇴: 앞쪽에 nullptr 빈 슬롯을 삽입하여 전체를 뒤로 밀어냄
-		for (int32 i = 0; i < StepCount; ++i)
-		{
-			TargetLane.Slots.Insert(nullptr, 0);
-		}
-	}
-	else if (Direction == EBBMLaneShiftDirection::Frontward)
-	{
-		// 전진: 앞쪽의 빈 슬롯이 있으면 우선 제거하고 앞으로 당김
-		for (int32 i = 0; i < StepCount && TargetLane.Slots.Num() > 0; ++i)
-		{
-			if (TargetLane.Slots[0].IsValid() == false)
-			{
-				TargetLane.Slots.RemoveAt(0);
-			}
-			else
-			{
-				break;
-			}
-		}
+		TileMap->ShiftLane(Lane, Direction, StepCount);
 	}
 }
 
 void UBBMCombatManagerSubsystem::SwapSlots(EBBMCombatLane Lane, int32 SlotA, int32 SlotB)
 {
-	FBBM1DCombatLane& TargetLane = (Lane == EBBMCombatLane::AllyLane) ? AllyLane : EnemyLane;
-	if (TargetLane.Slots.IsValidIndex(SlotA) == true && TargetLane.Slots.IsValidIndex(SlotB) == true)
+	if (ABBM1DTileMapActor* TileMap = BattleTileMapActor.Get(); IsValid(TileMap) == true)
 	{
-		TargetLane.Slots.Swap(SlotA, SlotB);
+		TileMap->SwapSlots(Lane, SlotA, SlotB);
 	}
 }
 
@@ -1088,9 +809,12 @@ void UBBMCombatManagerSubsystem::StopTurnVisualPlayback(bool bClearLitTiles)
 	CurrentPlaybackWindowIndex = 0;
 	CachedPlaybackTurnResult = FBBMTurnVisualResult();
 
-	if (bClearLitTiles == true && ActiveTileMapActor != nullptr && IsValid(ActiveTileMapActor) == true)
+	if (bClearLitTiles == true)
 	{
-		ActiveTileMapActor->ClearAllLitTiles();
+		if (ABBM1DTileMapActor* TileMap = BattleTileMapActor.Get(); IsValid(TileMap) == true)
+		{
+			TileMap->ClearAllLitTiles();
+		}
 	}
 }
 
@@ -1110,9 +834,12 @@ void UBBMCombatManagerSubsystem::AdvanceVisualPlaybackStep()
 		if (BeatResult.WindowResults.IsValidIndex(CurrentPlaybackWindowIndex) == true)
 		{
 			// 비트 진입 첫 윈도우 시점에 3D 바닥 타일 우→좌 누적 점등 동기화
-			if (CurrentPlaybackWindowIndex == 0 && ActiveTileMapActor != nullptr && IsValid(ActiveTileMapActor) == true)
+			if (CurrentPlaybackWindowIndex == 0)
 			{
-				ActiveTileMapActor->SetBeatLitProgress(BeatResult.BeatIndex);
+				if (ABBM1DTileMapActor* TileMap = BattleTileMapActor.Get(); IsValid(TileMap) == true)
+				{
+					TileMap->SetBeatLitProgress(BeatResult.BeatIndex);
+				}
 			}
 
 			const FBBMVisualWindowResult& WindowResult = BeatResult.WindowResults[CurrentPlaybackWindowIndex];
@@ -1154,11 +881,6 @@ void UBBMCombatManagerSubsystem::AdvanceVisualPlaybackStep()
 
 ABBMPlayerMerchantBase* UBBMCombatManagerSubsystem::FindActivePlayerMerchant() const
 {
-	if (ActivePlayerMerchant != nullptr && IsValid(ActivePlayerMerchant) == true)
-	{
-		return ActivePlayerMerchant;
-	}
-
 	for (ABBMCombatantBase* Combatant : GetCombatantsInLane(EBBMCombatLane::AllyLane))
 	{
 		if (ABBMPlayerMerchantBase* Merchant = Cast<ABBMPlayerMerchantBase>(Combatant))
@@ -1387,8 +1109,8 @@ void UBBMCombatManagerSubsystem::HandleCombatantDeath(ABBMCombatantBase* DeadCom
 		ASC->AddLooseGameplayTag(BBMAnimationTags::Animation_Death, 1);
 	}
 
-	// 4. 대상 1초 정도 뒤에 Dissolve 처리 (가상 함수 껍데기 호출)
-	DeadCombatant->StartDissolve();
+	// 4. 대상 1초 정도 뒤에 Dissolve 처리 (인터페이스 훅 호출)
+	IBBMRailActorInterface::Execute_StartDissolve(DeadCombatant);
 
 	// 5. 1D 라인 슬롯에서 제거
 	RemoveCombatantFromLane(DeadCombatant);

@@ -17,9 +17,9 @@
   - `Settings/`: `UBBMSettingsWidget`, `UBBMKeyMappingEntryWidget`, `UBBMKeyMappingCategoryEntryWidget`
   - `Title/`: `UBBMTitleWidget`(`LogoImageName`·`OnCultureChanged` L10N 로고 즉시 교체), `UBBMCharacterSelectWidget`, `UBBMCreditsWidget`, `UBBMCreditEntryWidget`
 - **뷰모델 (`ViewModel/{Common,Settings,Title}/`)**:
-  - `Common/`: `UBBMSaveIndicatorViewModel`(`ABBMGameModeBase`에서 `AutoCreateUIs` 및 `UBBMGameDataSubsystem::OnSaveStartedNative`/`OnSaveCompletedNative` 연동), `UBBMTabViewModelBase`, `UBBMTabEntryViewModel`, `UBBMComboBoxTextViewModel`, `UBBMComboBoxTextEntryViewModel`
-  - `Settings/`: `UBBMSettingsViewModel`(오디오·그래픽·언어/창모드/해상도 콤보 3종, 키매핑 스냅샷/Apply/Reset), `UBBMKeyMappingEntryViewModel`, `UBBMKeyMappingCategoryEntryViewModel`
-  - `Title/`: `UBBMTitleViewModel`, `UBBMCharacterSelectViewModel`(`StartNewGame`), `UBBMCreditsViewModel`, `UBBMCreditEntryViewModel`
+  - `Common/`: `UBBMSaveIndicatorViewModel`(`ABBMGameModeBase`에서 `AutoCreateUIs` 및 `UBBMGameDataSubsystem::OnSaveStartedNative`/`OnSaveCompletedNative` 연동, `OnStartOpening`/`OnFinishOpening`·`EndViewModel`에서 `UBBMStageSubsystem` 전환 준비 지연 카운트 증가/해제), `UBBMLoadingViewModel`(`UWorldHoldViewModelBase` 파생, `ABBMGameModeBase`에서 `BeforeEncounter` `"Loading"` 자동 등록 및 `UBBMStageSubsystem::OnTransitionStartedNative`/`OnTransitionPreparedNative` → `RequestToOpenWithAnim`/`RequestToCloseWithAnim(CommitTransition)` 연동, 오픈 시 `UBBMGlobalLogic::GetRandomLoadingTip()` 갱신), `UBBMTabViewModelBase`, `UBBMTabEntryViewModel`, `UBBMComboBoxTextViewModel`, `UBBMComboBoxTextEntryViewModel`
+  - `Settings/`: `UBBMSettingsViewModel`(오디오·그래픽·언어/창모드/해상도 콤보 3종, 키매핑 스냅샷/Apply/Reset, 열린 상태 `OnFinishOpening`~`OnStartClosing` 전용 동기화·푸시 가드), `UBBMKeyMappingEntryViewModel`, `UBBMKeyMappingCategoryEntryViewModel`
+  - `Title/`: `UBBMTitleViewModel`(`ContinueGame` → `UBBMStageSubsystem::ContinueSavedRun`), `UBBMCharacterSelectViewModel`(`StartNewGame`), `UBBMCreditsViewModel`, `UBBMCreditEntryViewModel`
 
 ## 4. BBM UI 콘텐츠 및 리소스 (`Plugins/GameFeatures/BBMGameFeatureCore/Content/`)
 - **폰트 (`Asset/Font/`)**: `Font_Pretendard`, `FF_Pretendard_Regular/Medium/Bold`, `FF_BM_JUA`, `FF_LilitaOne_Regular`

@@ -22,9 +22,9 @@ ABBMPlayerMerchantBase::ABBMPlayerMerchantBase() :
 	InventoryComponent = CreateDefaultSubobject<UBBMInventoryComponent>(TEXT("InventoryComponent"));
 }
 
-void ABBMPlayerMerchantBase::InitializeFromDefinition()
+void ABBMPlayerMerchantBase::InitializeFromDefinition_Implementation()
 {
-	Super::InitializeFromDefinition();
+	Super::InitializeFromDefinition_Implementation();
 
 	// 플레이어 정의 에셋 기반 배낭 인벤토리 자동 초기화
 	InitializeInventoryFromDefinition();
@@ -144,9 +144,9 @@ FBBMBeatSequence ABBMPlayerMerchantBase::GenerateBeatSequenceFromInventory()
 		}
 
 		// 등록 확정된 아이템의 유형별 사후 분류 (무기 -> UsedItemStorage 이관, 장비 -> UsedEquipmentStorage 이관, 소모품 -> 1스택 차감)
-		if (const UDISItemEntry* TopEntry = ItemStack->GetTopEntry())
+		if (const UDISItemEntry* TopEntry = ItemStack->GetTopEntry(); TopEntry != nullptr)
 		{
-			if (const UDISItemDefinition* ItemDef = TopEntry->GetItemDefinition())
+			if (const UDISItemDefinition* ItemDef = TopEntry->GetItemDefinition(); ItemDef != nullptr)
 			{
 				const FGameplayTag& TypeTag = ItemDef->ItemTypeTag;
 				if (TypeTag.MatchesTag(BBMItemTypeTags::Item_Weapon) == true)
@@ -249,7 +249,7 @@ UBBMInventory* ABBMPlayerMerchantBase::GetInventory() const
 
 const UBBMPlayerCharacterDefinition* ABBMPlayerMerchantBase::GetPlayerCharacterDefinition() const
 {
-	return Cast<const UBBMPlayerCharacterDefinition>(CharacterDefinition.Get());
+	return Cast<const UBBMPlayerCharacterDefinition>(CombatantDefinition.Get());
 }
 
 void ABBMPlayerMerchantBase::InitializeInventoryFromDefinition()
@@ -262,8 +262,7 @@ void ABBMPlayerMerchantBase::InitializeInventoryFromDefinition()
 	const UBBMPlayerCharacterDefinition* PlayerDef = GetPlayerCharacterDefinition();
 	if (PlayerDef != nullptr)
 	{
-		const UBBMInventoryDefinition* InvenDef = PlayerDef->GetInventoryDefinition();
-		if (InvenDef != nullptr)
+		if (const UBBMInventoryDefinition* InvenDef = PlayerDef->GetInventoryDefinition().LoadSynchronous(); InvenDef != nullptr)
 		{
 			InventoryComponent->InitializeInventory(InvenDef);
 		}
@@ -296,7 +295,7 @@ bool ABBMPlayerMerchantBase::ApplyRunSaveData(const UBBMRunSaveGame* RunData)
 	SetGold(RunData->CurrentGold);
 
 	// 2. GAS 체력 스탯 복원
-	if (UBBMAttributeSet* AttrSet = GetAttributeSet())
+	if (UBBMAttributeSet* AttrSet = GetAttributeSet(); AttrSet != nullptr)
 	{
 		if (RunData->CurrentHealth > 0.0f)
 		{

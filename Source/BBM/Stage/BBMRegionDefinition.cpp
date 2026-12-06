@@ -6,14 +6,26 @@
 
 #include "Stage/BBMRegionDefinition.h"
 #include "Stage/BBMEncounterDefinition.h"
-#include "Item/BBMItemDefinition.h"
 #include "Global/BBMGlobalLogic.h"
+#include "Item/BBMItemProfileTypes.h"
+#if WITH_EDITOR
+#include "Misc/DataValidation.h"
+#endif
 
 #define LOCTEXT_NAMESPACE "UBBMRegionDefinition"
 
 UBBMRegionDefinition::UBBMRegionDefinition() :
 	RegionName(LOCTEXT("DefaultRegionName", "새 지역"))
 {
+	EncounterPools.Reserve(3);
+	EncounterPools.Add(FBBMEncounterPoolConfig(EBBMEncounterType::Combat, 60.0f));
+	EncounterPools.Add(FBBMEncounterPoolConfig(EBBMEncounterType::Event, 20.0f));
+	EncounterPools.Add(FBBMEncounterPoolConfig(EBBMEncounterType::Treasure, 20.0f));
+
+	ItemPools.Reserve(3);
+	ItemPools.Add(FBBMItemPool(EBBMItemPoolType::Hidden));
+	ItemPools.Add(FBBMItemPool(EBBMItemPoolType::Drop));
+	ItemPools.Add(FBBMItemPool(EBBMItemPoolType::External));
 }
 
 FPrimaryAssetId UBBMRegionDefinition::GetPrimaryAssetId() const
@@ -21,206 +33,129 @@ FPrimaryAssetId UBBMRegionDefinition::GetPrimaryAssetId() const
 	return FPrimaryAssetId(BBMPrimaryAssetTypes::Region, GetFName());
 }
 
-TArray<UBBMEncounterDefinition*> UBBMRegionDefinition::GenerateFiveEncounters(const FRandomStream& Stream) const
+#if WITH_EDITOR
+EDataValidationResult UBBMRegionDefinition::IsDataValid(FDataValidationContext& Context) const
 {
-	TArray<UBBMEncounterDefinition*> Generated;
-	Generated.Reserve(5);
+	EDataValidationResult Result = Super::IsDataValid(Context);
 
-	const TMap<EBBMEncounterType, float> TypeWeights = GetEffectiveEncounterTypeWeights();
-
-	// 1~4회차: 1단계 인카운터 타입 가중치 룰렛 -> 2단계 해당 타입 풀에서 균일(1/N) 무작위 추출 (에셋 비로드 원칙 준수)
-	for (int32 Index = 0; Index < 4; ++Index)
+	TSet<EBBMEncounterType> SeenEncounterTypes;
+	for (int32 PoolIdx = 0; PoolIdx < EncounterPools.Num(); ++PoolIdx)
 	{
-		// 후보가 1개 이상 존재하는 유효 타입 목록 및 총 가중치 수집
-		struct FEncounterTypeCandidate
+		const FBBMEncounterPoolConfig& PoolConfig = EncounterPools[PoolIdx];
+		if (PoolConfig.EncounterType == EBBMEncounterType::BossCombat)
 		{
-			EBBMEncounterType Type;
-			float Weight;
-		};
-
-		TArray<FEncounterTypeCandidate> ValidTypeCandidates;
-		float TotalTypeWeight = 0.0f;
-
-		auto CheckAndAddType = [&](EBBMEncounterType InType, int32 PoolCount)
+			Context.AddError(FText::Format(
+				LOCTEXT("BossTypeInEncounterPoolsError", "지역 정의 '{0}'의 EncounterPools[{1}]에 BossCombat 유형을 등록할 수 없습니다. BossEncountersPool을 사용하세요."),
+				FText::FromName(GetFName()),
+				FText::AsNumber(PoolIdx)
+			));
+			Result = EDataValidationResult::Invalid;
+		}
+		else if (SeenEncounterTypes.Contains(PoolConfig.EncounterType) == true)
 		{
-			if (PoolCount > 0)
+			Context.AddError(FText::Format(
+				LOCTEXT("DuplicateEncounterPoolTypeError", "지역 정의 '{0}'의 EncounterPools[{1}]에 중복된 만남 유형이 있습니다."),
+				FText::FromName(GetFName()),
+				FText::AsNumber(PoolIdx)
+			));
+			Result = EDataValidationResult::Invalid;
+		}
+		SeenEncounterTypes.Add(PoolConfig.EncounterType);
+
+		for (int32 EntryIdx = 0; EntryIdx < PoolConfig.EncountersPool.Num(); ++EntryIdx)
+		{
+			const TSoftObjectPtr<UBBMEncounterDefinition>& SoftEnc = PoolConfig.EncountersPool[EntryIdx];
+			if (SoftEnc.IsNull() == true)
 			{
-				const float* W = TypeWeights.Find(InType);
-				const float Weight = (W != nullptr) ? FMath::Max(0.0f, *W) : 0.0f;
-				if (Weight > 0.0f)
+				Context.AddError(FText::Format(
+					LOCTEXT("NullEncounterPoolEntryError", "지역 정의 '{0}'의 EncounterPools[{1}].EncountersPool[{2}] 항목이 비어 있습니다."),
+					FText::FromName(GetFName()),
+					FText::AsNumber(PoolIdx),
+					FText::AsNumber(EntryIdx)
+				));
+				Result = EDataValidationResult::Invalid;
+			}
+			else if (const UBBMEncounterDefinition* LoadedEnc = SoftEnc.Get(); LoadedEnc != nullptr)
+			{
+				if (LoadedEnc->GetEncounterType() != PoolConfig.EncounterType)
 				{
-					ValidTypeCandidates.Add({ InType, Weight });
-					TotalTypeWeight += Weight;
+					Context.AddWarning(FText::Format(
+						LOCTEXT("MismatchedEncounterTypeWarning", "지역 정의 '{0}'의 EncounterPools[{1}]에 유형이 다른 만남 에셋 '{2}'이 등록되어 있습니다."),
+						FText::FromName(GetFName()),
+						FText::AsNumber(PoolIdx),
+						FText::FromName(LoadedEnc->GetFName())
+					));
 				}
 			}
-		};
-
-		CheckAndAddType(EBBMEncounterType::Combat, CombatEncountersPool.Num());
-		CheckAndAddType(EBBMEncounterType::Event, EventEncountersPool.Num());
-		CheckAndAddType(EBBMEncounterType::Treasure, TreasureEncountersPool.Num());
-
-		UBBMEncounterDefinition* SelectedEncounter = nullptr;
-
-		if (ValidTypeCandidates.IsEmpty() == false && TotalTypeWeight > 0.0f)
-		{
-			// 1단계: 인카운터 타입 룰렛 추첨
-			const float Roll = Stream.FRandRange(0.0f, TotalTypeWeight);
-			float Accumulated = 0.0f;
-			EBBMEncounterType SelectedType = ValidTypeCandidates.Last().Type;
-
-			for (const FEncounterTypeCandidate& Cand : ValidTypeCandidates)
-			{
-				Accumulated += Cand.Weight;
-				if (Roll <= Accumulated)
-				{
-					SelectedType = Cand.Type;
-					break;
-				}
-			}
-
-			// 2단계: 선정된 타입 풀에서 1/N 균일 무작위 1개 선정 (선정된 에셋만 동기 로드)
-			if (SelectedType == EBBMEncounterType::Combat && CombatEncountersPool.Num() > 0)
-			{
-				const int32 PickIdx = Stream.RandRange(0, CombatEncountersPool.Num() - 1);
-				SelectedEncounter = CombatEncountersPool[PickIdx].LoadSynchronous();
-			}
-			else if (SelectedType == EBBMEncounterType::Event && EventEncountersPool.Num() > 0)
-			{
-				const int32 PickIdx = Stream.RandRange(0, EventEncountersPool.Num() - 1);
-				SelectedEncounter = EventEncountersPool[PickIdx].LoadSynchronous();
-			}
-			else if (SelectedType == EBBMEncounterType::Treasure && TreasureEncountersPool.Num() > 0)
-			{
-				const int32 PickIdx = Stream.RandRange(0, TreasureEncountersPool.Num() - 1);
-				SelectedEncounter = TreasureEncountersPool[PickIdx].LoadSynchronous();
-			}
-		}
-
-		// 만약 가중치 기반 추첨이 실패하거나 비어있으면 존재하는 풀에서 균일 폴백
-		if (SelectedEncounter == nullptr)
-		{
-			if (CombatEncountersPool.Num() > 0)
-			{
-				SelectedEncounter = CombatEncountersPool[Stream.RandRange(0, CombatEncountersPool.Num() - 1)].LoadSynchronous();
-			}
-			else if (EventEncountersPool.Num() > 0)
-			{
-				SelectedEncounter = EventEncountersPool[Stream.RandRange(0, EventEncountersPool.Num() - 1)].LoadSynchronous();
-			}
-			else if (TreasureEncountersPool.Num() > 0)
-			{
-				SelectedEncounter = TreasureEncountersPool[Stream.RandRange(0, TreasureEncountersPool.Num() - 1)].LoadSynchronous();
-			}
-		}
-
-		if (SelectedEncounter != nullptr)
-		{
-			Generated.Add(SelectedEncounter);
 		}
 	}
 
-	// 5회차: 보스 만남 풀(BossEncountersPool)이 존재하면 1/N 균일 무작위 채택, 비어있을 시 일반 CombatEncountersPool에서 1/N 균일 선정
-	UBBMEncounterDefinition* BossEncounter = nullptr;
-	if (BossEncountersPool.Num() > 0)
+	for (int32 BossIdx = 0; BossIdx < BossEncountersPool.Num(); ++BossIdx)
 	{
-		const int32 BossIdx = Stream.RandRange(0, BossEncountersPool.Num() - 1);
-		BossEncounter = BossEncountersPool[BossIdx].LoadSynchronous();
-	}
-	else if (CombatEncountersPool.Num() > 0)
-	{
-		const int32 CombatIdx = Stream.RandRange(0, CombatEncountersPool.Num() - 1);
-		BossEncounter = CombatEncountersPool[CombatIdx].LoadSynchronous();
-	}
-
-	if (BossEncounter != nullptr)
-	{
-		Generated.Add(BossEncounter);
-	}
-
-	return Generated;
-}
-
-TArray<UBBMRegionDefinition*> UBBMRegionDefinition::GetNextRegionOptions(int32 MaxOptions, const FRandomStream& Stream) const
-{
-	TArray<UBBMRegionDefinition*> Result;
-	if (NextPossibleRegions.Num() == 0 || MaxOptions <= 0)
-	{
-		return Result;
-	}
-
-	// 소프트 레퍼런스 후보 목록 복사 후 Fisher-Yates 셔플
-	TArray<TSoftObjectPtr<UBBMRegionDefinition>> Candidates = NextPossibleRegions;
-	for (int32 i = Candidates.Num() - 1; i > 0; --i)
-	{
-		const int32 j = Stream.RandRange(0, i);
-		Candidates.Swap(i, j);
-	}
-
-	// 최대 MaxOptions개 추출 후 동기 로드하여 반환 (평상시 비로드 유지, 유저 분기 제시 시에만 선택 로드)
-	const int32 ReturnCount = FMath::Min(MaxOptions, Candidates.Num());
-	for (int32 i = 0; i < ReturnCount; ++i)
-	{
-		if (Candidates[i].IsNull() == false)
+		if (BossEncountersPool[BossIdx].IsNull() == true)
 		{
-			UBBMRegionDefinition* LoadedRegion = Candidates[i].LoadSynchronous();
-			if (LoadedRegion != nullptr)
+			Context.AddError(FText::Format(
+				LOCTEXT("NullBossEncounterEntryError", "지역 정의 '{0}'의 BossEncountersPool[{1}] 항목이 비어 있습니다."),
+				FText::FromName(GetFName()),
+				FText::AsNumber(BossIdx)
+			));
+			Result = EDataValidationResult::Invalid;
+		}
+	}
+
+	TSet<EBBMItemPoolType> SeenItemPoolTypes;
+	for (int32 PoolIdx = 0; PoolIdx < ItemPools.Num(); ++PoolIdx)
+	{
+		const FBBMItemPool& ItemPoolEntry = ItemPools[PoolIdx];
+		if (SeenItemPoolTypes.Contains(ItemPoolEntry.ItemPoolType) == true)
+		{
+			Context.AddError(FText::Format(
+				LOCTEXT("DuplicateItemPoolTypeError", "지역 정의 '{0}'의 ItemPools[{1}]에 중복된 아이템 풀 타입이 있습니다."),
+				FText::FromName(GetFName()),
+				FText::AsNumber(PoolIdx)
+			));
+			Result = EDataValidationResult::Invalid;
+		}
+		SeenItemPoolTypes.Add(ItemPoolEntry.ItemPoolType);
+
+		for (int32 ItemIdx = 0; ItemIdx < ItemPoolEntry.Items.Num(); ++ItemIdx)
+		{
+			if (ItemPoolEntry.Items[ItemIdx].IsNull() == true)
 			{
-				Result.Add(LoadedRegion);
+				Context.AddError(FText::Format(
+					LOCTEXT("NullItemPoolEntryError", "지역 정의 '{0}'의 ItemPools[{1}].Items[{2}] 항목이 비어 있습니다."),
+					FText::FromName(GetFName()),
+					FText::AsNumber(PoolIdx),
+					FText::AsNumber(ItemIdx)
+				));
+				Result = EDataValidationResult::Invalid;
 			}
 		}
+	}
+
+	if (Context.GetNumErrors() == 0 && Result == EDataValidationResult::NotValidated)
+	{
+		Result = EDataValidationResult::Valid;
 	}
 
 	return Result;
 }
+#endif
 
-const FText& UBBMRegionDefinition::GetRegionName() const
+TArray<TSoftObjectPtr<UBBMRegionDefinition>> UBBMRegionDefinition::GetNextRegionOptions() const
 {
-	return RegionName;
-}
+	TArray<TSoftObjectPtr<UBBMRegionDefinition>> Options;
+	Options.Reserve(NextPossibleRegions.Num());
 
-const TSoftObjectPtr<UWorld>& UBBMRegionDefinition::GetLevelReference() const
-{
-	return LevelReference;
-}
-
-const TArray<TSoftObjectPtr<UBBMCombatEncounterDefinition>>& UBBMRegionDefinition::GetCombatEncountersPool() const
-{
-	return CombatEncountersPool;
-}
-
-const TArray<TSoftObjectPtr<UBBMEventEncounterDefinition>>& UBBMRegionDefinition::GetEventEncountersPool() const
-{
-	return EventEncountersPool;
-}
-
-const TArray<TSoftObjectPtr<UBBMTreasureEncounterDefinition>>& UBBMRegionDefinition::GetTreasureEncountersPool() const
-{
-	return TreasureEncountersPool;
-}
-
-const TArray<TSoftObjectPtr<UBBMCombatEncounterDefinition>>& UBBMRegionDefinition::GetBossEncountersPool() const
-{
-	return BossEncountersPool;
-}
-
-TMap<EBBMEncounterType, float> UBBMRegionDefinition::GetEffectiveEncounterTypeWeights() const
-{
-	if (EncounterTypeWeights.IsEmpty() == false)
+	for (const TSoftObjectPtr<UBBMRegionDefinition>& RegionPtr : NextPossibleRegions)
 	{
-		return EncounterTypeWeights;
+		if (RegionPtr.IsNull() == false)
+		{
+			Options.Add(RegionPtr);
+		}
 	}
 
-	// 미설정 시 기본 3대 만남 타입 출현 가중치 (Combat 60%, Event 20%, Treasure 20%)
-	TMap<EBBMEncounterType, float> DefaultWeights;
-	DefaultWeights.Add(EBBMEncounterType::Combat, 60.0f);
-	DefaultWeights.Add(EBBMEncounterType::Event, 20.0f);
-	DefaultWeights.Add(EBBMEncounterType::Treasure, 20.0f);
-	return DefaultWeights;
-}
-
-const TArray<TSoftObjectPtr<UBBMRegionDefinition>>& UBBMRegionDefinition::GetNextPossibleRegions() const
-{
-	return NextPossibleRegions;
+	return Options;
 }
 
 TMap<FGameplayTag, float> UBBMRegionDefinition::GetEffectiveRarityWeights() const
@@ -230,7 +165,11 @@ TMap<FGameplayTag, float> UBBMRegionDefinition::GetEffectiveRarityWeights() cons
 		return RarityWeights;
 	}
 
-	// 미설정 시 기본 4대 희귀도 가중치 폴백 (Common 70%, Rare 20%, Epic 8%, Legendary 2%)
+	return GetDefaultRarityWeights();
+}
+
+TMap<FGameplayTag, float> UBBMRegionDefinition::GetDefaultRarityWeights()
+{
 	TMap<FGameplayTag, float> DefaultWeights;
 	DefaultWeights.Add(BBMItemRarityTags::Item_Rarity_Common, 70.0f);
 	DefaultWeights.Add(BBMItemRarityTags::Item_Rarity_Rare, 20.0f);
@@ -239,16 +178,16 @@ TMap<FGameplayTag, float> UBBMRegionDefinition::GetEffectiveRarityWeights() cons
 	return DefaultWeights;
 }
 
-TArray<FGameplayTag> UBBMRegionDefinition::GetEffectiveNpcItemTypePool(const UBBMGlobalLogic* GlobalLogic) const
+TArray<FGameplayTag> UBBMRegionDefinition::GetEffectiveNpcItemTypePool(const UBBMGlobalLogic* InGlobalLogic) const
 {
 	if (NpcDesiredItemTypePool.IsEmpty() == false)
 	{
 		return NpcDesiredItemTypePool;
 	}
 
-	if (GlobalLogic != nullptr)
+	if (InGlobalLogic != nullptr)
 	{
-		return GlobalLogic->GetLeafItemTypeTags();
+		return InGlobalLogic->GetLeafItemTypeTags();
 	}
 
 	return TArray<FGameplayTag>();
@@ -265,120 +204,85 @@ float UBBMRegionDefinition::GetRarityWeight(const FGameplayTag& InRarityTag, con
 	return (Found != nullptr) ? FMath::Max(0.0f, *Found) : 0.0f;
 }
 
-UBBMItemDefinition* UBBMRegionDefinition::PickRandomItem(
-	const TArray<TSoftObjectPtr<UBBMItemDefinition>>& InPool,
-	const TMap<FGameplayTag, float>& InWeights,
-	const FRandomStream& Stream) const
+const FText& UBBMRegionDefinition::GetRegionName() const
 {
-	if (InPool.IsEmpty() == true)
-	{
-		return nullptr;
-	}
+	return RegionName;
+}
 
-	// 1. 풀 내 아이템들을 로드하여 유효 희귀도별로 런타임 버킷팅
-	TMap<FGameplayTag, TArray<UBBMItemDefinition*>> ItemsByRarity;
-	for (const TSoftObjectPtr<UBBMItemDefinition>& SoftItem : InPool)
+const TSoftObjectPtr<UWorld>& UBBMRegionDefinition::GetLevelReference() const
+{
+	return LevelReference;
+}
+
+const FBBMEncounterPoolConfig* UBBMRegionDefinition::FindEncounterPoolConfig(EBBMEncounterType InType) const
+{
+	for (const FBBMEncounterPoolConfig& PoolConfig : EncounterPools)
 	{
-		if (UBBMItemDefinition* Item = SoftItem.LoadSynchronous())
+		if (PoolConfig.EncounterType == InType)
 		{
-			const float W = GetRarityWeight(Item->RarityTag, InWeights);
-			if (W > 0.0f)
-			{
-				ItemsByRarity.FindOrAdd(Item->RarityTag).Add(Item);
-			}
+			return &PoolConfig;
 		}
 	}
-
-	if (ItemsByRarity.IsEmpty() == true)
-	{
-		return nullptr;
-	}
-
-	// 2. 존재하는 희귀도 태그들의 가중치 합산
-	float TotalRarityWeight = 0.0f;
-	for (const auto& Pair : ItemsByRarity)
-	{
-		TotalRarityWeight += GetRarityWeight(Pair.Key, InWeights);
-	}
-
-	if (TotalRarityWeight <= 0.0f)
-	{
-		return nullptr;
-	}
-
-	// 3. 1단계: 희귀도 룰렛 추첨 (Rarity Roll)
-	const float Roll = Stream.FRandRange(0.0f, TotalRarityWeight);
-	float Accumulated = 0.0f;
-	FGameplayTag SelectedRarityTag;
-
-	for (const auto& Pair : ItemsByRarity)
-	{
-		Accumulated += GetRarityWeight(Pair.Key, InWeights);
-		if (Roll <= Accumulated)
-		{
-			SelectedRarityTag = Pair.Key;
-			break;
-		}
-	}
-
-	if (SelectedRarityTag.IsValid() == false)
-	{
-		// 부동소수점 오차 안전 폴백: 첫 번째 유효 희귀도 채택
-		for (const auto& Pair : ItemsByRarity)
-		{
-			SelectedRarityTag = Pair.Key;
-			break;
-		}
-	}
-
-	// 4. 2단계: 당첨된 희귀도 아이템 목록에서 1/N 균일 무작위 추첨 (Uniform Item Roll)
-	const TArray<UBBMItemDefinition*>* FoundItems = ItemsByRarity.Find(SelectedRarityTag);
-	if (FoundItems != nullptr && FoundItems->IsEmpty() == false)
-	{
-		const int32 RandIdx = Stream.RandRange(0, FoundItems->Num() - 1);
-		return (*FoundItems)[RandIdx];
-	}
-
 	return nullptr;
 }
 
-TArray<UBBMItemDefinition*> UBBMRegionDefinition::PickRandomItemsWithoutDuplicates(
-	const TArray<TSoftObjectPtr<UBBMItemDefinition>>& InPool,
-	const TMap<FGameplayTag, float>& InWeights,
-	int32 Count,
-	const FRandomStream& Stream) const
+const TArray<TSoftObjectPtr<UBBMEncounterDefinition>>& UBBMRegionDefinition::GetEncountersPoolByType(EBBMEncounterType InType) const
 {
-	TArray<UBBMItemDefinition*> Picked;
-	if (InPool.IsEmpty() == true || Count <= 0)
+	if (const FBBMEncounterPoolConfig* FoundConfig = FindEncounterPoolConfig(InType); FoundConfig != nullptr)
 	{
-		return Picked;
+		return FoundConfig->EncountersPool;
 	}
 
-	// 중복 방지를 위한 임시 복사본 풀
-	TArray<TSoftObjectPtr<UBBMItemDefinition>> RemainingPool = InPool;
-	for (int32 i = 0; i < Count; ++i)
+	static const TArray<TSoftObjectPtr<UBBMEncounterDefinition>> EmptyEncounterPool;
+	return EmptyEncounterPool;
+}
+
+const TArray<TSoftObjectPtr<UBBMCombatEncounterDefinition>>& UBBMRegionDefinition::GetBossEncountersPool() const
+{
+	return BossEncountersPool;
+}
+
+TMap<EBBMEncounterType, float> UBBMRegionDefinition::GetEffectiveEncounterTypeWeights() const
+{
+	TMap<EBBMEncounterType, float> EffectiveWeights;
+	for (const FBBMEncounterPoolConfig& PoolConfig : EncounterPools)
 	{
-		UBBMItemDefinition* Item = PickRandomItem(RemainingPool, InWeights, Stream);
-		if (Item == nullptr)
+		if (PoolConfig.EncounterType != EBBMEncounterType::BossCombat)
 		{
-			break;
-		}
-
-		Picked.Add(Item);
-
-		// 선택된 아이템을 풀에서 제거
-		RemainingPool.RemoveAll([Item](const TSoftObjectPtr<UBBMItemDefinition>& SoftPtr)
-		{
-			return SoftPtr.Get() == Item || SoftPtr.ToSoftObjectPath() == FSoftObjectPath(Item);
-		});
-
-		if (RemainingPool.IsEmpty() == true)
-		{
-			break;
+			EffectiveWeights.Add(PoolConfig.EncounterType, FMath::Max(0.0f, PoolConfig.TypeWeight));
 		}
 	}
 
-	return Picked;
+	if (EffectiveWeights.IsEmpty() == false)
+	{
+		return EffectiveWeights;
+	}
+
+	// 미설정 시 기본 3대 만남 타입 출현 가중치 (Combat 60%, Event 20%, Treasure 20%)
+	TMap<EBBMEncounterType, float> DefaultWeights;
+	DefaultWeights.Add(EBBMEncounterType::Combat, 60.0f);
+	DefaultWeights.Add(EBBMEncounterType::Event, 20.0f);
+	DefaultWeights.Add(EBBMEncounterType::Treasure, 20.0f);
+	return DefaultWeights;
+}
+
+const TArray<TSoftObjectPtr<UBBMRegionDefinition>>& UBBMRegionDefinition::GetNextPossibleRegions() const
+{
+	return NextPossibleRegions;
+}
+
+const TArray<TSoftObjectPtr<UBBMItemDefinition>>& UBBMRegionDefinition::GetItemPool(EBBMItemPoolType InPoolType) const
+{
+	for (const FBBMItemPool& PoolEntry : ItemPools)
+	{
+		if (PoolEntry.ItemPoolType == InPoolType)
+		{
+			return PoolEntry.Items;
+		}
+	}
+
+	static const TArray<TSoftObjectPtr<UBBMItemDefinition>> EmptyItemPool;
+	return EmptyItemPool;
 }
 
 #undef LOCTEXT_NAMESPACE

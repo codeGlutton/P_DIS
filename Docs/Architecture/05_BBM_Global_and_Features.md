@@ -10,6 +10,7 @@
   - 입력 매핑(`DefaultInputMappingContext`, `ModifierInputMappingContext`, `Shift`/`Ctrl`/`Alt` Chord Action)
   - 선택 옵션 테이블(`LanguageOptions`, `WindowModeOptions`, `ScreenResolutionOptions` 및 공용 타입 `FBBMStringSelectionData`, `FBBMWindowModeSelectionData`, `FBBMIntPointSelectionData`)
 - **GameFeature 액션 (`Source/BBM/GameFeatures/`)**: 모듈형 피처 마운트 커스텀 액션 구현부
+- **전역 정의·로직 (`Source/BBM/Global/`)**: `UBBMGlobalDefinition`(`ItemGroupProfiles`, `LoadingTips`) 및 `UBBMGlobalLogic`(`RegisterBBMGlobalDefinition`/`UnregisterBBMGlobalDefinition`을 통한 아이템 그룹 프로파일·DLC 단위 로딩 팁 누적/해제, `GetLoadingTips`, `GetRandomLoadingTip`)
 
 ## 2. GameFeature 코어 비-UI 콘텐츠 (`Plugins/GameFeatures/BBMGameFeatureCore/Content/`)
 - **전역·오디오·입력**: `Globals/`(`DA_GlobalDefinitionCore`, `ST_BBMGameFeatureCore_Global`), `Audio/`(`Mix_BBM_UserSettings`, `SC_BBM_Master` → `BGM`/`SFX`/`Dialogue`), `Input/`(`IMC_Default`, `IMC_Modifier`, `ST_BBMGameFeatureCore_Input`), `Input/Actions/`(8종 Enhanced Input 액션)

@@ -1,4 +1,11 @@
-#include "Combat/BBM1DTileMapActor.h"
+/*****************************************************************//**
+ * @file   BBM1DTileMapActor.cpp
+ * @brief  BBM(비트 배낭 상인) 1D 타일 맵 액터 구현
+ * @date   2026-11-07
+ *********************************************************************/
+
+#include "Stage/BBM1DTileMapActor.h"
+#include "Stage/BBMRailActorInterface.h"
 #include "Global/BBMGlobalSettings.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
@@ -202,48 +209,286 @@ FTransform ABBM1DTileMapActor::GetSlotTransform(EBBMCombatLane InLane, int32 InS
 	return GetActorTransform();
 }
 
-FTransform ABBM1DTileMapActor::GetTileTransform(EBBMCombatLane InLane, int32 InSlotIndex) const
+void ABBM1DTileMapActor::InitializeLane(EBBMCombatLane InLane, const TArray<AActor*>& InActors)
 {
-	const TArray<FTransform>& TargetArray = (InLane == EBBMCombatLane::AllyLane)
-		? CachedAllyTileTransforms
-		: CachedEnemyTileTransforms;
+	ClearLane(InLane);
 
-	if (TargetArray.Num() == 0)
+	FBBM1DCombatLane& TargetLane = GetMutableLane(InLane);
+	TargetLane.Slots.Reserve(InActors.Num());
+
+	for (AActor* Actor : InActors)
 	{
-		const_cast<ABBM1DTileMapActor*>(this)->RebuildTiles();
+		if (IsValid(Actor) == false)
+		{
+			continue;
+		}
+
+		if (Actor->GetClass()->ImplementsInterface(UBBMRailActorInterface::StaticClass()) == false)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[ABBM1DTileMapActor::InitializeLane] Actor '%s' does not implement IBBMRailActorInterface."), *Actor->GetName());
+			continue;
+		}
+
+		TargetLane.Slots.Add(Actor);
 	}
 
-	const TArray<FTransform>& RecheckedArray = (InLane == EBBMCombatLane::AllyLane)
-		? CachedAllyTileTransforms
-		: CachedEnemyTileTransforms;
-
-	if (RecheckedArray.IsValidIndex(InSlotIndex) == true)
-	{
-		return RecheckedArray[InSlotIndex];
-	}
-
-	if (RecheckedArray.Num() > 0)
-	{
-		const int32 ClampedIndex = FMath::Clamp(InSlotIndex, 0, RecheckedArray.Num() - 1);
-		return RecheckedArray[ClampedIndex];
-	}
-
-	return GetActorTransform();
+	SyncLaneActorsTransformAndIndex(InLane);
 }
 
-FTransform ABBM1DTileMapActor::GetPhysicalTileTransform(int32 InTileIndex) const
+bool ABBM1DTileMapActor::PlaceActorInLane(EBBMCombatLane InLane, AActor* InActor, int32 InPreferredSlotIndex)
 {
-	if (CachedAllTileTransforms.IsEmpty() == true)
+	if (IsValid(InActor) == false)
 	{
-		const_cast<ABBM1DTileMapActor*>(this)->RebuildTiles();
+		return false;
 	}
 
-	if (CachedAllTileTransforms.IsValidIndex(InTileIndex) == true)
+	if (InActor->GetClass()->ImplementsInterface(UBBMRailActorInterface::StaticClass()) == false)
 	{
-		return CachedAllTileTransforms[InTileIndex];
+		UE_LOG(LogTemp, Warning, TEXT("[ABBM1DTileMapActor::PlaceActorInLane] Actor '%s' does not implement IBBMRailActorInterface."), *InActor->GetName());
+		return false;
 	}
 
-	return GetActorTransform();
+	// 동일 액터가 양 레인에 중복 등록되지 않도록 기존 슬롯에서 먼저 정리함
+	RemoveActorFromLane(InActor);
+
+	FBBM1DCombatLane& TargetLane = GetMutableLane(InLane);
+
+	if (InPreferredSlotIndex >= 0)
+	{
+		if (InPreferredSlotIndex < TargetLane.Slots.Num())
+		{
+			if (TargetLane.Slots[InPreferredSlotIndex].IsValid() == false)
+			{
+				TargetLane.Slots[InPreferredSlotIndex] = InActor;
+			}
+			else
+			{
+				TargetLane.Slots.Insert(InActor, InPreferredSlotIndex);
+			}
+		}
+		else
+		{
+			while (TargetLane.Slots.Num() < InPreferredSlotIndex)
+			{
+				TargetLane.Slots.Add(nullptr);
+			}
+			TargetLane.Slots.Add(InActor);
+		}
+	}
+	else
+	{
+		// 선호 인덱스 미지정 시 빈 슬롯이 있으면 재활용하고 없으면 뒤에 추가함
+		int32 EmptySlotIndex = INDEX_NONE;
+		for (int32 SlotIdx = 0; SlotIdx < TargetLane.Slots.Num(); ++SlotIdx)
+		{
+			if (TargetLane.Slots[SlotIdx].IsValid() == false)
+			{
+				EmptySlotIndex = SlotIdx;
+				break;
+			}
+		}
+
+		if (EmptySlotIndex != INDEX_NONE)
+		{
+			TargetLane.Slots[EmptySlotIndex] = InActor;
+		}
+		else
+		{
+			TargetLane.Slots.Add(InActor);
+		}
+	}
+
+	SyncLaneActorsTransformAndIndex(InLane);
+	return true;
+}
+
+bool ABBM1DTileMapActor::RemoveActorFromLane(AActor* InActor)
+{
+	if (InActor == nullptr)
+	{
+		return false;
+	}
+
+	auto TryRemoveFromLane = [this, InActor](EBBMCombatLane LaneToCheck) -> bool
+	{
+		FBBM1DCombatLane& TargetLane = GetMutableLane(LaneToCheck);
+		for (int32 SlotIdx = 0; SlotIdx < TargetLane.Slots.Num(); ++SlotIdx)
+		{
+			if (TargetLane.Slots[SlotIdx].Get() == InActor)
+			{
+				TargetLane.Slots.RemoveAt(SlotIdx);
+				if (IsValid(InActor) == true && InActor->GetClass()->ImplementsInterface(UBBMRailActorInterface::StaticClass()) == true)
+				{
+					IBBMRailActorInterface::Execute_SetLaneIndex(InActor, INDEX_NONE);
+				}
+				SyncLaneActorsTransformAndIndex(LaneToCheck);
+				return true;
+			}
+		}
+		return false;
+	};
+
+	if (TryRemoveFromLane(EBBMCombatLane::AllyLane) == true)
+	{
+		return true;
+	}
+
+	return TryRemoveFromLane(EBBMCombatLane::EnemyLane);
+}
+
+void ABBM1DTileMapActor::ClearLane(EBBMCombatLane InLane)
+{
+	FBBM1DCombatLane& TargetLane = GetMutableLane(InLane);
+	for (const TWeakObjectPtr<AActor>& SlotPtr : TargetLane.Slots)
+	{
+		AActor* Actor = SlotPtr.Get();
+		if (IsValid(Actor) == true && Actor->GetClass()->ImplementsInterface(UBBMRailActorInterface::StaticClass()) == true)
+		{
+			IBBMRailActorInterface::Execute_SetLaneIndex(Actor, INDEX_NONE);
+		}
+	}
+	TargetLane.Slots.Reset();
+}
+
+void ABBM1DTileMapActor::ClearAllLanes()
+{
+	ClearLane(EBBMCombatLane::AllyLane);
+	ClearLane(EBBMCombatLane::EnemyLane);
+}
+
+void ABBM1DTileMapActor::ShiftLane(EBBMCombatLane InLane, EBBMLaneShiftDirection InDirection, int32 InStepCount)
+{
+	if (InStepCount <= 0)
+	{
+		return;
+	}
+
+	FBBM1DCombatLane& TargetLane = GetMutableLane(InLane);
+	if (TargetLane.Slots.IsEmpty() == true)
+	{
+		return;
+	}
+
+	if (InDirection == EBBMLaneShiftDirection::Backward)
+	{
+		// 후퇴: 앞쪽에 nullptr 빈 슬롯을 삽입해 전체를 뒤로 밀어냄
+		for (int32 StepIdx = 0; StepIdx < InStepCount; ++StepIdx)
+		{
+			TargetLane.Slots.Insert(nullptr, 0);
+		}
+	}
+	else if (InDirection == EBBMLaneShiftDirection::Frontward)
+	{
+		// 전진: 앞쪽 빈 슬롯을 제거해 앞으로 당김
+		for (int32 StepIdx = 0; StepIdx < InStepCount && TargetLane.Slots.Num() > 0; ++StepIdx)
+		{
+			if (TargetLane.Slots[0].IsValid() == false)
+			{
+				TargetLane.Slots.RemoveAt(0);
+			}
+			else
+			{
+				break;
+			}
+		}
+	}
+
+	SyncLaneActorsTransformAndIndex(InLane);
+}
+
+void ABBM1DTileMapActor::SwapSlots(EBBMCombatLane InLane, int32 InSlotA, int32 InSlotB)
+{
+	FBBM1DCombatLane& TargetLane = GetMutableLane(InLane);
+	if (TargetLane.Slots.IsValidIndex(InSlotA) == true && TargetLane.Slots.IsValidIndex(InSlotB) == true)
+	{
+		TargetLane.Slots.Swap(InSlotA, InSlotB);
+		SyncLaneActorsTransformAndIndex(InLane);
+	}
+}
+
+AActor* ABBM1DTileMapActor::GetFrontlineActor(EBBMCombatLane InLane) const
+{
+	const FBBM1DCombatLane& TargetLane = GetConstLane(InLane);
+	for (const TWeakObjectPtr<AActor>& SlotPtr : TargetLane.Slots)
+	{
+		AActor* Actor = SlotPtr.Get();
+		if (IsValid(Actor) == true)
+		{
+			return Actor;
+		}
+	}
+
+	return nullptr;
+}
+
+TArray<AActor*> ABBM1DTileMapActor::GetActorsInLane(EBBMCombatLane InLane) const
+{
+	const FBBM1DCombatLane& TargetLane = GetConstLane(InLane);
+	TArray<AActor*> ResultActors;
+	ResultActors.Reserve(TargetLane.Slots.Num());
+
+	for (const TWeakObjectPtr<AActor>& SlotPtr : TargetLane.Slots)
+	{
+		AActor* Actor = SlotPtr.Get();
+		if (IsValid(Actor) == true)
+		{
+			ResultActors.Add(Actor);
+		}
+	}
+
+	return ResultActors;
+}
+
+TArray<AActor*> ABBM1DTileMapActor::GetAllLaneActors() const
+{
+	TArray<AActor*> ResultActors;
+	ResultActors.Reserve(AllyLane.Slots.Num() + EnemyLane.Slots.Num());
+
+	for (const TWeakObjectPtr<AActor>& SlotPtr : AllyLane.Slots)
+	{
+		AActor* Actor = SlotPtr.Get();
+		if (IsValid(Actor) == true)
+		{
+			ResultActors.Add(Actor);
+		}
+	}
+
+	for (const TWeakObjectPtr<AActor>& SlotPtr : EnemyLane.Slots)
+	{
+		AActor* Actor = SlotPtr.Get();
+		if (IsValid(Actor) == true)
+		{
+			ResultActors.Add(Actor);
+		}
+	}
+
+	return ResultActors;
+}
+
+int32 ABBM1DTileMapActor::GetSlotIndexOfActor(const AActor* InActor) const
+{
+	if (InActor == nullptr)
+	{
+		return INDEX_NONE;
+	}
+
+	for (int32 SlotIdx = 0; SlotIdx < AllyLane.Slots.Num(); ++SlotIdx)
+	{
+		if (AllyLane.Slots[SlotIdx].Get() == InActor)
+		{
+			return SlotIdx;
+		}
+	}
+
+	for (int32 SlotIdx = 0; SlotIdx < EnemyLane.Slots.Num(); ++SlotIdx)
+	{
+		if (EnemyLane.Slots[SlotIdx].Get() == InActor)
+		{
+			return SlotIdx;
+		}
+	}
+
+	return INDEX_NONE;
 }
 
 void ABBM1DTileMapActor::SetBeatLitProgress(int32 InBeatIndex)
@@ -264,14 +509,12 @@ void ABBM1DTileMapActor::ClearAllLitTiles()
 	ApplyLitTileRange(INDEX_NONE, INDEX_NONE);
 }
 
-bool ABBM1DTileMapActor::IsTileLit(int32 InTileIndex) const
+void ABBM1DTileMapActor::RelocateAndReset(const FTransform& InCenterTransform)
 {
-	if (CachedTileLitStates.IsValidIndex(InTileIndex) == true)
-	{
-		return CachedTileLitStates[InTileIndex];
-	}
-
-	return false;
+	ClearAllLanes();
+	SetActorTransform(InCenterTransform, false, nullptr, ETeleportType::TeleportPhysics);
+	RebuildTiles();
+	ClearAllLitTiles();
 }
 
 void ABBM1DTileMapActor::ApplyOverlayColorsToMaterial()
@@ -312,6 +555,31 @@ void ABBM1DTileMapActor::ApplyOverlayColorsToMaterial()
 	}
 }
 
+FTransform ABBM1DTileMapActor::GetPhysicalTileTransform(int32 InTileIndex) const
+{
+	if (CachedAllTileTransforms.IsEmpty() == true)
+	{
+		const_cast<ABBM1DTileMapActor*>(this)->RebuildTiles();
+	}
+
+	if (CachedAllTileTransforms.IsValidIndex(InTileIndex) == true)
+	{
+		return CachedAllTileTransforms[InTileIndex];
+	}
+
+	return GetActorTransform();
+}
+
+bool ABBM1DTileMapActor::IsTileLit(int32 InTileIndex) const
+{
+	if (CachedTileLitStates.IsValidIndex(InTileIndex) == true)
+	{
+		return CachedTileLitStates[InTileIndex];
+	}
+
+	return false;
+}
+
 void ABBM1DTileMapActor::ApplyLitTileRange(int32 InStartTileIndex, int32 InEndTileIndex)
 {
 	if (TileISMComponent == nullptr)
@@ -345,4 +613,35 @@ void ABBM1DTileMapActor::ApplyLitTileRange(int32 InStartTileIndex, int32 InEndTi
 	}
 
 	TileISMComponent->MarkRenderStateDirty();
+}
+
+void ABBM1DTileMapActor::SyncLaneActorsTransformAndIndex(EBBMCombatLane InLane)
+{
+	const FBBM1DCombatLane& TargetLane = GetConstLane(InLane);
+	for (int32 SlotIdx = 0; SlotIdx < TargetLane.Slots.Num(); ++SlotIdx)
+	{
+		AActor* Actor = TargetLane.Slots[SlotIdx].Get();
+		if (IsValid(Actor) == false)
+		{
+			continue;
+		}
+
+		if (Actor->GetClass()->ImplementsInterface(UBBMRailActorInterface::StaticClass()) == true)
+		{
+			IBBMRailActorInterface::Execute_SetLaneIndex(Actor, SlotIdx);
+		}
+
+		const FTransform SlotTransform = GetSlotTransform(InLane, SlotIdx);
+		Actor->SetActorTransform(SlotTransform, false, nullptr, ETeleportType::TeleportPhysics);
+	}
+}
+
+FBBM1DCombatLane& ABBM1DTileMapActor::GetMutableLane(EBBMCombatLane InLane)
+{
+	return (InLane == EBBMCombatLane::AllyLane) ? AllyLane : EnemyLane;
+}
+
+const FBBM1DCombatLane& ABBM1DTileMapActor::GetConstLane(EBBMCombatLane InLane) const
+{
+	return (InLane == EBBMCombatLane::AllyLane) ? AllyLane : EnemyLane;
 }

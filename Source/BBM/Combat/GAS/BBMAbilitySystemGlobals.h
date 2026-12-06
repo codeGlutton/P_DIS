@@ -37,6 +37,9 @@ public:
 	/* 런타임/테스트용 CurveTable 인스턴스 직접 동적 등록 */
 	void AddAttributeDefaultTableInstance(UCurveTable* InCurveTable);
 
+	/* 런타임/테스트용 CurveTable 인스턴스 동적 해제 */
+	void RemoveAttributeDefaultTableInstance(UCurveTable* InCurveTable);
+
 	/* Initter 할당 여부 확인 */
 	bool HasAttributeSetInitter() const;
 

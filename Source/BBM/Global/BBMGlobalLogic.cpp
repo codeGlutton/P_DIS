@@ -8,6 +8,8 @@ UBBMGlobalLogic::UBBMGlobalLogic()
 void UBBMGlobalLogic::Deinitialize()
 {
 	RegisteredItemGroupProfiles.Empty();
+	RegisteredLoadingTipGroups.Empty();
+	RegisteredLoadingTips.Empty();
 
 	Super::Deinitialize();
 }
@@ -113,6 +115,27 @@ bool UBBMGlobalLogic::RegisterBBMGlobalDefinition(const UBBMGlobalDefinition* BB
 		RegisterItemGroupProfile(Pair.Key, Pair.Value);
 	}
 
+	// 동일 Definition 중복 등록 시 팁이 중복 적재되지 않도록 키 존재 여부를 확인함
+	const TObjectKey<const UBBMGlobalDefinition> DefinitionKey(BBMDefinition);
+	if (RegisteredLoadingTipGroups.Contains(DefinitionKey) == false)
+	{
+		TArray<FText> ValidTips;
+		ValidTips.Reserve(BBMDefinition->LoadingTips.Num());
+		for (const FText& Tip : BBMDefinition->LoadingTips)
+		{
+			if (Tip.IsEmpty() == false)
+			{
+				ValidTips.Add(Tip);
+			}
+		}
+
+		if (ValidTips.IsEmpty() == false)
+		{
+			RegisteredLoadingTipGroups.Add(DefinitionKey, MoveTemp(ValidTips));
+			RebuildRegisteredLoadingTips();
+		}
+	}
+
 	return true;
 }
 
@@ -128,5 +151,33 @@ bool UBBMGlobalLogic::UnregisterBBMGlobalDefinition(const UBBMGlobalDefinition* 
 		UnregisterItemGroupProfile(Pair.Key);
 	}
 
+	// 해제된 DLC 에셋 키에 해당하는 팁 그룹만 제거하고 캐시를 재구성함
+	const TObjectKey<const UBBMGlobalDefinition> DefinitionKey(BBMDefinition);
+	if (RegisteredLoadingTipGroups.Remove(DefinitionKey) > 0)
+	{
+		RebuildRegisteredLoadingTips();
+	}
+
 	return true;
+}
+
+FText UBBMGlobalLogic::GetRandomLoadingTip() const
+{
+	if (RegisteredLoadingTips.IsEmpty() == true)
+	{
+		return FText::GetEmpty();
+	}
+
+	const int32 RandomIndex = FMath::RandRange(0, RegisteredLoadingTips.Num() - 1);
+	return RegisteredLoadingTips[RandomIndex];
+}
+
+void UBBMGlobalLogic::RebuildRegisteredLoadingTips()
+{
+	RegisteredLoadingTips.Reset();
+
+	for (const TPair<TObjectKey<const UBBMGlobalDefinition>, TArray<FText>>& GroupPair : RegisteredLoadingTipGroups)
+	{
+		RegisteredLoadingTips.Append(GroupPair.Value);
+	}
 }

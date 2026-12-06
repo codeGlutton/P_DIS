@@ -20,6 +20,9 @@ class UBBMKeyMappingCategoryEntryViewModel;
 
 /**
  * 환경 설정 패널 ViewModel
+ * @note AddToViewport/위젯 초기화 중 UMG 양방향 바인딩에 의한 타 항목 값 덮어쓰기를 방지하기 위해
+ *       열린 상태(OnFinishOpening ~ OnStartClosing)에서만 대리자 동기화 및 서브시스템 반영을 수행함.
+ *       닫힌 상태에서 발생한 서브시스템 변경은 다음 Open()(OnFinishOpening) 시점에 일괄 동기화됨.
  */
 UCLASS(BlueprintType, Blueprintable, meta = (DisplayName = "BBM Settings ViewModel"))
 class BBM_API UBBMSettingsViewModel : public UBBMTabViewModelBase
@@ -161,7 +164,7 @@ public:
 	UFUNCTION(Category = "BBM|UI|Settings", BlueprintCallable)
 	void CancelSettings();
 
-	/* 모든 설정을 기본값으로 복원 후 즉각 런타임 적용 */
+	/* 모든 설정을 기본값으로 복원 후 즉각 런타임 적용 (닫힌 상태에서는 서브시스템만 초기화되며 다음 Open 시 ViewModel에 동기화됨) */
 	UFUNCTION(Category = "BBM|UI|Settings", BlueprintCallable)
 	void ResetToDefaults();
 
@@ -194,7 +197,7 @@ private:
 	/* 전달된 스냅샷 구조체로부터 ViewModel FieldNotify 프로퍼티 일괄 갱신 */
 	void SyncFromSettingsData(const FBBMUserSettingsData& InSettings);
 
-	/* GameDataSubsystem::OnUserSettingsChanged 수신 콜백 */
+	/* GameDataSubsystem::OnUserSettingsChanged 수신 콜백 (열린 상태 OnFinishOpening ~ OnStartClosing 구간에서만 반영) */
 	void HandleSubsystemSettingsChanged(const FBBMUserSettingsData& NewSettings);
 
 	/* 키 설정 동기화 헬퍼 */
@@ -296,12 +299,12 @@ private:
 	/* 설정 창 진입 시점 스냅샷 (Cancel 또는 미확정 닫힘 시 복원용) */
 	FBBMUserSettingsData CachedSettingsBeforeEdit;
 
-	/* 서브시스템 대리자 콜백/푸시 간 재진입 방지 가드 */
+	/* 서브시스템 대리자 콜백/푸시 간 재진입 및 비활성(닫힘/오픈 전) 동기화 차단 가드 */
 	bool bIsSyncingFromSubsystem = true;
 
-	/* 키 매핑 양방향 동기화 재진입 방지 가드 */
+	/* 키 매핑 양방향 동기화 재진입 및 비활성(닫힘/오픈 전) 차단 가드 */
 	bool bIsSyncingKeyMappings = true;
 
-	/* SelectedKey 양방향 동기화 재진입 방지 가드 */
+	/* SelectedKey 양방향 동기화 재진입 및 비활성(닫힘/오픈 전) 차단 가드 */
 	bool bIsSyncingComboBoxes = true;
 };

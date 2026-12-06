@@ -1,58 +1,37 @@
-/*****************************************************************//**
- * @file   BBMStageTypes.cpp
- * @brief  BBM(비트 배낭 상인) 지역 및 만남 관련 구조체 생성자 구현
- * @date   2026-11-03
- *********************************************************************/
-
 #include "Stage/BBMStageTypes.h"
 #include "Stage/BBMEncounterDefinition.h"
-#include "Stage/BBMEventNpcBase.h"
-#include "Item/BBMItemDefinition.h"
-#include "Item/DISItemDefinition.h"
-#include "Combat/Pawn/BBMAICombatantDefinition.h"
-#include "Engine/AssetManager.h"
 
-namespace BBMStageAssetUtils
+FBBMEncounterPoolConfig::FBBMEncounterPoolConfig() :
+	EncounterType(EBBMEncounterType::Combat),
+	TypeWeight(1.0f)
 {
-	static void AddPrimaryAssetIdFromObjectPath(const FSoftObjectPath& InPath, const FPrimaryAssetType& InFallbackType, TArray<FPrimaryAssetId>& OutPrimaryAssetIds)
-	{
-		if (InPath.IsNull() == true)
-		{
-			return;
-		}
+}
 
-		if (UAssetManager* AssetManager = UAssetManager::GetIfInitialized())
-		{
-			const FPrimaryAssetId AssetId = AssetManager->GetPrimaryAssetIdForPath(InPath);
-			if (AssetId.IsValid() == true)
-			{
-				OutPrimaryAssetIds.AddUnique(AssetId);
-				return;
-			}
-		}
+FBBMEncounterPoolConfig::FBBMEncounterPoolConfig(EBBMEncounterType InEncounterType, float InTypeWeight) :
+	EncounterType(InEncounterType),
+	TypeWeight(FMath::Max(0.0f, InTypeWeight))
+{
+}
 
-		const FName AssetName = InPath.GetAssetFName();
-		if (AssetName != NAME_None && InFallbackType.IsValid() == true)
-		{
-			OutPrimaryAssetIds.AddUnique(FPrimaryAssetId(InFallbackType, AssetName));
-		}
-	}
+FBBMItemPool::FBBMItemPool() :
+	ItemPoolType(EBBMItemPoolType::Hidden)
+{
+}
 
-	template<typename T>
-	static void AddPrimaryAssetIdFromSoftPtr(const TSoftObjectPtr<T>& InSoftPtr, const FPrimaryAssetType& InFallbackType, TArray<FPrimaryAssetId>& OutPrimaryAssetIds)
-	{
-		if (const UPrimaryDataAsset* LoadedPda = Cast<UPrimaryDataAsset>(InSoftPtr.Get()))
-		{
-			const FPrimaryAssetId AssetId = LoadedPda->GetPrimaryAssetId();
-			if (AssetId.IsValid() == true)
-			{
-				OutPrimaryAssetIds.AddUnique(AssetId);
-				return;
-			}
-		}
+FBBMItemPool::FBBMItemPool(EBBMItemPoolType InItemPoolType) :
+	ItemPoolType(InItemPoolType)
+{
+}
 
-		AddPrimaryAssetIdFromObjectPath(InSoftPtr.ToSoftObjectPath(), InFallbackType, OutPrimaryAssetIds);
-	}
+FBBMItemPoolOverride::FBBMItemPoolOverride() :
+	bOverrideItemPool(false)
+{
+}
+
+const TArray<TSoftObjectPtr<UBBMItemDefinition>>& FBBMItemPoolOverride::ResolveItemPool(
+	const TArray<TSoftObjectPtr<UBBMItemDefinition>>& InDefaultPool) const
+{
+	return (bOverrideItemPool == true) ? ItemPool : InDefaultPool;
 }
 
 FBBMEncounterSpawnWeight::FBBMEncounterSpawnWeight() :
@@ -61,7 +40,7 @@ FBBMEncounterSpawnWeight::FBBMEncounterSpawnWeight() :
 {
 }
 
-FBBMEncounterSpawnWeight::FBBMEncounterSpawnWeight(TSoftObjectPtr<UBBMEncounterDefinition> InDef, float InWeight) :
+FBBMEncounterSpawnWeight::FBBMEncounterSpawnWeight(const TSoftObjectPtr<UBBMEncounterDefinition>& InDef, float InWeight) :
 	EncounterDefinition(InDef),
 	SelectionWeight(InWeight)
 {
@@ -73,10 +52,21 @@ FBBMEncounterSpawnWeight::FBBMEncounterSpawnWeight(const UBBMEncounterDefinition
 {
 }
 
-FBBMRuntimeNpcData::FBBMRuntimeNpcData() :
-	NpcClass(nullptr),
-	OfferedItem(nullptr),
-	DesiredItemTypeTag(FGameplayTag::EmptyTag)
+FBBMPlannedEncounter::FBBMPlannedEncounter() :
+	EncounterDefinition(nullptr),
+	RewardSeed(0)
+{
+}
+
+FBBMPlannedEncounter::FBBMPlannedEncounter(const TSoftObjectPtr<UBBMEncounterDefinition>& InEncounterDefinition, int32 InRewardSeed) :
+	EncounterDefinition(InEncounterDefinition),
+	RewardSeed(InRewardSeed)
+{
+}
+
+FBBMPlannedEncounter::FBBMPlannedEncounter(const UBBMEncounterDefinition* InEncounterDefinition, int32 InRewardSeed) :
+	EncounterDefinition(const_cast<UBBMEncounterDefinition*>(InEncounterDefinition)),
+	RewardSeed(InRewardSeed)
 {
 }
 
@@ -87,7 +77,7 @@ FBBMRuntimeEncounterData::FBBMRuntimeEncounterData() :
 
 EBBMEncounterType FBBMRuntimeEncounterData::GetEncounterType() const
 {
-	if (const UBBMEncounterDefinition* LoadedDef = EncounterDefinition.LoadSynchronous())
+	if (const UBBMEncounterDefinition* LoadedDef = EncounterDefinition.Get(); LoadedDef != nullptr)
 	{
 		return LoadedDef->GetEncounterType();
 	}
@@ -95,30 +85,9 @@ EBBMEncounterType FBBMRuntimeEncounterData::GetEncounterType() const
 	return EBBMEncounterType::Combat;
 }
 
-void FBBMRuntimeEncounterData::CollectPrimaryAssetIds(TArray<FPrimaryAssetId>& OutPrimaryAssetIds) const
-{
-	BBMStageAssetUtils::AddPrimaryAssetIdFromSoftPtr(EncounterDefinition, FPrimaryAssetType(BBMPrimaryAssetTypes::Encounter), OutPrimaryAssetIds);
-}
-
 FBBMRuntimeTreasureEncounterData::FBBMRuntimeTreasureEncounterData() :
-	FBBMRuntimeEncounterData(),
-	SelectedRewardItem(nullptr)
+	FBBMRuntimeEncounterData()
 {
-}
-
-void FBBMRuntimeTreasureEncounterData::CollectPrimaryAssetIds(TArray<FPrimaryAssetId>& OutPrimaryAssetIds) const
-{
-	FBBMRuntimeEncounterData::CollectPrimaryAssetIds(OutPrimaryAssetIds);
-
-	for (const TSoftObjectPtr<UBBMItemDefinition>& ItemPtr : TreasureOptions)
-	{
-		BBMStageAssetUtils::AddPrimaryAssetIdFromSoftPtr(ItemPtr, FPrimaryAssetType(DISPrimaryAssetTypes::Item), OutPrimaryAssetIds);
-	}
-
-	if (SelectedRewardItem.IsNull() == false)
-	{
-		BBMStageAssetUtils::AddPrimaryAssetIdFromSoftPtr(SelectedRewardItem, FPrimaryAssetType(DISPrimaryAssetTypes::Item), OutPrimaryAssetIds);
-	}
 }
 
 FBBMRuntimeCombatEncounterData::FBBMRuntimeCombatEncounterData() :
@@ -126,36 +95,8 @@ FBBMRuntimeCombatEncounterData::FBBMRuntimeCombatEncounterData() :
 {
 }
 
-void FBBMRuntimeCombatEncounterData::CollectPrimaryAssetIds(TArray<FPrimaryAssetId>& OutPrimaryAssetIds) const
-{
-	FBBMRuntimeEncounterData::CollectPrimaryAssetIds(OutPrimaryAssetIds);
-
-	for (const TSoftObjectPtr<UBBMItemDefinition>& ItemPtr : CombatRewardItems)
-	{
-		BBMStageAssetUtils::AddPrimaryAssetIdFromSoftPtr(ItemPtr, FPrimaryAssetType(DISPrimaryAssetTypes::Item), OutPrimaryAssetIds);
-	}
-
-	if (const UBBMCombatEncounterDefinition* CombatDef = Cast<UBBMCombatEncounterDefinition>(EncounterDefinition.Get()))
-	{
-		for (const TSoftObjectPtr<UBBMAICombatantDefinition>& MonsterPtr : CombatDef->GetMonsterList())
-		{
-			BBMStageAssetUtils::AddPrimaryAssetIdFromSoftPtr(MonsterPtr, FPrimaryAssetType(BBMPrimaryAssetTypes::AICombatant), OutPrimaryAssetIds);
-		}
-	}
-}
-
 FBBMRuntimeEventEncounterData::FBBMRuntimeEventEncounterData() :
 	FBBMRuntimeEncounterData()
 {
-}
-
-void FBBMRuntimeEventEncounterData::CollectPrimaryAssetIds(TArray<FPrimaryAssetId>& OutPrimaryAssetIds) const
-{
-	FBBMRuntimeEncounterData::CollectPrimaryAssetIds(OutPrimaryAssetIds);
-
-	for (const FBBMRuntimeNpcData& NpcData : EventNpcs)
-	{
-		BBMStageAssetUtils::AddPrimaryAssetIdFromSoftPtr(NpcData.OfferedItem, FPrimaryAssetType(DISPrimaryAssetTypes::Item), OutPrimaryAssetIds);
-	}
 }
 

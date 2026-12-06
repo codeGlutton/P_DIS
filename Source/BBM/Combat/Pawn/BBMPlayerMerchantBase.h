@@ -32,7 +32,7 @@ public:
 
 	/* ABBMCombatantBase 가상 함수 오버라이드 */
 public:
-	virtual void InitializeFromDefinition() override;
+	virtual void InitializeFromDefinition_Implementation() override;
 
 	/* 이번 턴에 실행할 최대 비트 행동 시퀀스 갱신 (인벤토리 기반 합성 후 캐시 저장) */
 	virtual void UpdateBeatSequence() override;
@@ -77,7 +77,7 @@ public:
 
 	/* 인벤토리 초기화 실행 */
 public:
-	/* 소유한 CharacterDefinition으로부터 인벤토리 정의를 추출하여 인벤토리 컴포넌트 초기화 */
+	/* 소유한 CombatantDefinition으로부터 인벤토리 정의를 추출하여 인벤토리 컴포넌트 초기화 */
 	UFUNCTION(Category = "BBM|Inventory", BlueprintCallable)
 	void InitializeInventoryFromDefinition();
 

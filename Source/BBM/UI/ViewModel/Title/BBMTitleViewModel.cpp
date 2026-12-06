@@ -7,6 +7,7 @@
 #include "UI/ViewModel/Title/BBMTitleViewModel.h"
 #include "Save/BBMGameDataSubsystem.h"
 #include "Save/BBMRunSaveGame.h"
+#include "Stage/BBMStageSubsystem.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -262,8 +263,23 @@ void UBBMTitleViewModel::UnbindSubViewModelOpenClose()
 
 void UBBMTitleViewModel::ContinueGame()
 {
-	if (bCanContinue == true)
+	if (bCanContinue == false)
 	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	UGameInstance* GI = (World != nullptr) ? World->GetGameInstance() : nullptr;
+	if (GI == nullptr)
+	{
+		return;
+	}
+
+	UBBMGameDataSubsystem* GameDataSS = GI->GetSubsystem<UBBMGameDataSubsystem>();
+	UBBMStageSubsystem* StageSS = GI->GetSubsystem<UBBMStageSubsystem>();
+	if (GameDataSS != nullptr && StageSS != nullptr)
+	{
+		StageSS->ContinueSavedRun(GameDataSS->GetCurrentRunData());
 	}
 }
 

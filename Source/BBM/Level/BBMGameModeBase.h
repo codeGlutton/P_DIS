@@ -14,6 +14,7 @@
 
 /* 독립 전방 선언 */
 class UBBMGameDataSubsystem;
+class UBBMLoadingViewModel;
 class UBBMSaveIndicatorViewModel;
 
 /**
@@ -87,6 +88,21 @@ private:
 	 */
 	void HandleSaveCompleted(bool bInSuccess);
 
+	/* 스테이지 전환 훅 및 로딩 UI 연동 헬퍼 */
+private:
+	/* 스테이지 서브시스템의 전환 시작/준비 완료 대리자를 로딩 뷰모델과 연결함 */
+	void BindStageTransitionDelegates(UBBMLoadingViewModel* LoadingVM);
+	void UnbindStageTransitionDelegates();
+
+	/* 월드 UI 서브시스템에서 Loading 뷰모델 인스턴스를 조회함 */
+	UBBMLoadingViewModel* GetLoadingViewModel() const;
+
+	/* 전환 시작 시 로딩 UI 오픈 요청을 보냄 */
+	void HandleStageTransitionStarted();
+
+	/* 전환 준비 완료 시 로딩 UI 클로즈 요청을 보내고 완료 콜백에서 CommitTransition을 실행함 */
+	void HandleStageTransitionPrepared();
+
 	/* 설정 프로퍼티 */
 protected:
 	/* 해당 게임모드가 적용된 레벨 진입 시 월드 UI 서브시스템에 자동 등록/생성할 UI 목록 */
@@ -100,4 +116,10 @@ private:
 
 	/* OnSaveCompletedNative 바인딩 핸들 */
 	FDelegateHandle SaveCompletedHandle;
+
+	/* StageSubsystem::OnTransitionStartedNative 바인딩 핸들 */
+	FDelegateHandle TransitionStartedHandle;
+
+	/* StageSubsystem::OnTransitionPreparedNative 바인딩 핸들 */
+	FDelegateHandle TransitionPreparedHandle;
 };

@@ -1,12 +1,5 @@
-/*****************************************************************//**
- * @file   BBMPlayerCharacterDefinition.cpp
- * @brief  BBM(비트 배낭 상인) 플레이어 상인 캐릭터 정적 정의 데이터 에셋 구현
- * @date   2026-11-03
- *********************************************************************/
-
 #include "Combat/Pawn/BBMPlayerCharacterDefinition.h"
-#include "Inventory/BBMInventoryDefinition.h"
-#include "Stage/BBMRegionDefinition.h"
+#include "Combat/Pawn/BBMPlayerMerchantBase.h"
 
 #define LOCTEXT_NAMESPACE "UBBMPlayerCharacterDefinition"
 
@@ -17,6 +10,7 @@ UBBMPlayerCharacterDefinition::UBBMPlayerCharacterDefinition() :
 	DisplayName = LOCTEXT("DefaultDisplayName", "플레이어 상인");
 	TableKeyName = FName(TEXT("Player"));
 	DefaultTeam = EBBMTeamType::Player;
+	ActorClass = ABBMPlayerMerchantBase::StaticClass();
 }
 
 FPrimaryAssetId UBBMPlayerCharacterDefinition::GetPrimaryAssetId() const
@@ -24,22 +18,14 @@ FPrimaryAssetId UBBMPlayerCharacterDefinition::GetPrimaryAssetId() const
 	return FPrimaryAssetId(BBMPrimaryAssetTypes::PlayerCharacter, GetFName());
 }
 
-const UBBMInventoryDefinition* UBBMPlayerCharacterDefinition::GetInventoryDefinition() const
+const TSoftObjectPtr<UBBMInventoryDefinition>& UBBMPlayerCharacterDefinition::GetInventoryDefinition() const
 {
-	if (InventoryDefinition.IsValid() == true)
-	{
-		return InventoryDefinition.Get();
-	}
-	return InventoryDefinition.LoadSynchronous();
+	return InventoryDefinition;
 }
 
-const UBBMRegionDefinition* UBBMPlayerCharacterDefinition::GetStartRegionDefinition() const
+const TSoftObjectPtr<UBBMRegionDefinition>& UBBMPlayerCharacterDefinition::GetStartRegionDefinition() const
 {
-	if (StartRegionDefinition.IsValid() == true)
-	{
-		return StartRegionDefinition.Get();
-	}
-	return StartRegionDefinition.LoadSynchronous();
+	return StartRegionDefinition;
 }
 
 #undef LOCTEXT_NAMESPACE

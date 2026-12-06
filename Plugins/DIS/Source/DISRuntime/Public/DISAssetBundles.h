@@ -19,4 +19,6 @@ namespace DISAssetBundles
 	constexpr const TCHAR* World = TEXT("World");
 	/* 타 DataAsset 등 데이터 참조용 에셋 번들 */
 	constexpr const TCHAR* Data = TEXT("Data");
+	/* 기본 프리로드에서 제외되며 명시적 필요 시에만 로드하는 선택적 후보/초기 참조용 에셋 번들 */
+	constexpr const TCHAR* Optional = TEXT("Optional");
 }

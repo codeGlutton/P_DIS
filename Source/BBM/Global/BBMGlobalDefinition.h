@@ -1,4 +1,4 @@
-﻿/*****************************************************************//**
+/*****************************************************************//**
  * @file   BBMGlobalDefinition.h
  * @brief  BBM(비트 배낭 상인) 전역 정의 에셋 클래스
  * @date   2026-10-28
@@ -28,4 +28,8 @@ public:
 	/* 전역 아이템 그룹 프로파일 매핑 맵 (GroupTag -> FBBMItemGroupProfile) */
 	UPROPERTY(Category = "Item Groups", EditDefaultsOnly, BlueprintReadOnly)
 	TMap<FGameplayTag, FBBMItemGroupProfile> ItemGroupProfiles;
+
+	/* 로딩 화면에 노출할 팁 텍스트 목록 (DLC별로 누적/해제됨) */
+	UPROPERTY(Category = "Loading", EditDefaultsOnly, BlueprintReadOnly)
+	TArray<FText> LoadingTips;
 };

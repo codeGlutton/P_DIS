@@ -1,6 +1,7 @@
 #include "Combat/Pawn/BBMCombatantBase.h"
 #include "Combat/GAS/BBMAttributeSet.h"
-#include "Combat/Pawn/BBMCharacterDefinition.h"
+#include "Combat/Pawn/BBMCombatantDefinition.h"
+#include "Stage/BBMRailActorDefinition.h"
 #include "Combat/GAS/BBMAbilitySystemGlobals.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -21,10 +22,10 @@ ABBMCombatantBase::ABBMCombatantBase() :
 #endif
 	AbilitySystemComponent(nullptr),
 	AttributeSet(nullptr),
-	CharacterDefinition(nullptr),
+	CombatantDefinition(nullptr),
 	TeamId(FGenericTeamId(static_cast<uint8>(EBBMTeamType::Player))),
 	CharacterLevel(1),
-	LaneIndex(0)
+	LaneIndex(INDEX_NONE)
 {
 	PrimaryActorTick.bCanEverTick = false;
 
@@ -82,10 +83,10 @@ void ABBMCombatantBase::PostInitializeComponents()
 		AbilitySystemComponent->InitAbilityActorInfo(this, this);
 	}
 
-	// 사전 주입된(DeferredSpawn 등) CharacterDefinition이 있는 경우 초기화 실행
-	if (CharacterDefinition != nullptr)
+	// 사전 주입된(DeferredSpawn 등) CombatantDefinition이 있는 경우 초기화 실행
+	if (CombatantDefinition != nullptr)
 	{
-		InitializeFromDefinition();
+		IBBMRailActorInterface::Execute_InitializeFromDefinition(this);
 	}
 }
 
@@ -114,30 +115,45 @@ ETeamAttitude::Type ABBMCombatantBase::GetTeamAttitudeTowards(const AActor& Othe
 	return ETeamAttitude::Neutral;
 }
 
-const UBBMCharacterDefinition* ABBMCombatantBase::GetCharacterDefinition() const
+const UBBMCombatantDefinition* ABBMCombatantBase::GetCombatantDefinition() const
 {
-	return CharacterDefinition;
+	return CombatantDefinition;
 }
 
-void ABBMCombatantBase::SetCharacterDefinition(const UBBMCharacterDefinition* InDef)
+void ABBMCombatantBase::SetCombatantDefinition(const UBBMCombatantDefinition* InDef)
 {
-	CharacterDefinition = InDef;
-	if (InDef != nullptr)
+	IBBMRailActorInterface::Execute_SetRailActorDefinition(this, InDef);
+}
+
+void ABBMCombatantBase::SetRailActorDefinition_Implementation(const UBBMRailActorDefinition* InDefinition)
+{
+	if (InDefinition == nullptr)
 	{
-		InitializeFromDefinition();
+		CombatantDefinition = nullptr;
+		return;
 	}
+
+	const UBBMCombatantDefinition* CastedCombatantDef = Cast<UBBMCombatantDefinition>(InDefinition);
+	if (CastedCombatantDef == nullptr)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[ABBMCombatantBase::SetRailActorDefinition] Definition '%s' is not UBBMCombatantDefinition."), *InDefinition->GetName());
+		return;
+	}
+
+	CombatantDefinition = CastedCombatantDef;
+	IBBMRailActorInterface::Execute_InitializeFromDefinition(this);
 }
 
-void ABBMCombatantBase::InitializeFromDefinition()
+void ABBMCombatantBase::InitializeFromDefinition_Implementation()
 {
-	if (CharacterDefinition == nullptr)
+	if (CombatantDefinition == nullptr)
 	{
 		return;
 	}
 
-	SetGenericTeamId(FGenericTeamId(static_cast<uint8>(CharacterDefinition->GetDefaultTeam())));
+	SetGenericTeamId(FGenericTeamId(static_cast<uint8>(CombatantDefinition->GetDefaultTeam())));
 
-	if (AbilitySystemComponent != nullptr && AbilitySystemComponent->AbilityActorInfo.IsValid())
+	if (AbilitySystemComponent != nullptr && AbilitySystemComponent->AbilityActorInfo.IsValid() == true)
 	{
 		InitializeStats();
 	}
@@ -181,9 +197,9 @@ void ABBMCombatantBase::InitializeStatsForLevel(int32 InLevel)
 
 	CharacterLevel = FMath::Max(1, InLevel);
 
-	// CharacterDefinition의 고정 TableKeyName을 우선 사용하며, 미지정 시 기본 "Player" 그룹 사용
-	const FName TableKey = (CharacterDefinition != nullptr && CharacterDefinition->GetTableKeyName().IsNone() == false)
-		? CharacterDefinition->GetTableKeyName()
+	// CombatantDefinition의 고정 TableKeyName을 우선 사용하며, 미지정 시 기본 "Player" 그룹 사용
+	const FName TableKey = (CombatantDefinition != nullptr && CombatantDefinition->GetTableKeyName().IsNone() == false)
+		? CombatantDefinition->GetTableKeyName()
 		: FName(TEXT("Player"));
 
 	UAbilitySystemGlobals& Globals = UAbilitySystemGlobals::Get();
@@ -267,14 +283,14 @@ bool ABBMCombatantBase::IsHostileTowards(const AActor* Other) const
 	return GetTeamAttitudeTowards(*Other) == ETeamAttitude::Hostile;
 }
 
-int32 ABBMCombatantBase::GetLaneIndex() const
+int32 ABBMCombatantBase::GetLaneIndex_Implementation() const
 {
 	return LaneIndex;
 }
 
-void ABBMCombatantBase::SetLaneIndex(int32 InLaneIndex)
+void ABBMCombatantBase::SetLaneIndex_Implementation(int32 InLaneIndex)
 {
-	LaneIndex = FMath::Max(0, InLaneIndex);
+	LaneIndex = FMath::Max<int32>(INDEX_NONE, InLaneIndex);
 }
 
 UCapsuleComponent* ABBMCombatantBase::GetCapsuleComponent() const
@@ -351,7 +367,7 @@ void ABBMCombatantBase::UnlinkAnimLayers(const TArray<TSubclassOf<UAnimInstance>
 	}
 }
 
-void ABBMCombatantBase::StartDissolve()
+void ABBMCombatantBase::StartDissolve_Implementation()
 {
 	// [TODO] 디졸브 머티리얼 파라미터 애니메이션 또는 타임라인 연출 구현 예정 (현재는 껍데기 가상 함수로 유지)
 }

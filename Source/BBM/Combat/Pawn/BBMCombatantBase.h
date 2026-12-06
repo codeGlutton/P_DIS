@@ -1,7 +1,7 @@
 /*****************************************************************//**
  * @file   BBMCombatantBase.h
  * @brief  BBM(비트 배낭 상인) 전투원 캐릭터 베이스 폰 클래스 정의
- * @details GAS, UBBMCharacterDefinition 정적 정의, FGenericTeamId 팀 시스템 및 1D 레인 진형을 지원함
+ * @details GAS, UBBMCombatantDefinition 정적 정의, FGenericTeamId 팀 시스템 및 IBBMRailActorInterface를 구현함
  * @date   2026-10-31
  *********************************************************************/
 
@@ -11,6 +11,7 @@
 #include "GameFramework/Pawn.h"
 #include "AbilitySystemInterface.h"
 #include "GenericTeamAgentInterface.h"
+#include "Stage/BBMRailActorInterface.h"
 #include "Combat/Team/BBMTeamTypes.h"
 #include "Combat/BBMCombatTypes.h"
 #include "Item/BBMBeatTypes.h"
@@ -23,16 +24,17 @@ class USkeletalMeshComponent;
 class UArrowComponent;
 class UAbilitySystemComponent;
 class UBBMAttributeSet;
-class UBBMCharacterDefinition;
+class UBBMCombatantDefinition;
+class UBBMRailActorDefinition;
 class UAnimInstance;
 struct FGameplayAttribute;
 
 /**
  * BBM 전투원 캐릭터 베이스 폰 클래스 (주인공 상인, 동료 소환수, 몬스터 공통)
- * 언리얼 공식 GAS 및 GenericTeamAgentInterface를 구현하며, 정적 Definition 기반 스탯 초기화를 전담함
+ * 언리얼 공식 GAS, GenericTeamAgentInterface 및 IBBMRailActorInterface를 구현하며, 정적 Definition 기반 스탯 초기화를 전담함
  */
 UCLASS(BlueprintType, Blueprintable, meta = (DisplayName = "BBM Combatant Base"))
-class BBM_API ABBMCombatantBase : public APawn, public IAbilitySystemInterface, public IGenericTeamAgentInterface
+class BBM_API ABBMCombatantBase : public APawn, public IAbilitySystemInterface, public IGenericTeamAgentInterface, public IBBMRailActorInterface
 {
 	GENERATED_BODY()
 
@@ -60,19 +62,23 @@ public:
 	/* 대상 액터에 대한 상호 태도(Friendly, Hostile, Neutral) 반환 */
 	virtual ETeamAttitude::Type GetTeamAttitudeTowards(const AActor& Other) const override;
 
-	/* 정적 정의 에셋(CharacterDefinition) 관리 */
+	/* IBBMRailActorInterface 구현 */
 public:
-	/* 캐릭터 정적 정의 에셋 반환 */
+	virtual void SetRailActorDefinition_Implementation(const UBBMRailActorDefinition* InDefinition) override;
+	virtual void InitializeFromDefinition_Implementation() override;
+	virtual int32 GetLaneIndex_Implementation() const override;
+	virtual void SetLaneIndex_Implementation(int32 InLaneIndex) override;
+	virtual void StartDissolve_Implementation() override;
+
+	/* 정적 정의 에셋(CombatantDefinition) 관리 */
+public:
+	/* 전투원 정적 정의 에셋 반환 */
 	UFUNCTION(Category = "Combat|Character", BlueprintCallable, BlueprintPure)
-	const UBBMCharacterDefinition* GetCharacterDefinition() const;
+	const UBBMCombatantDefinition* GetCombatantDefinition() const;
 
-	/* 캐릭터 정적 정의 에셋 설정 및 초기화 동기화 */
+	/* 전투원 정적 정의 에셋 설정 및 초기화 동기화 */
 	UFUNCTION(Category = "Combat|Character", BlueprintCallable)
-	void SetCharacterDefinition(const UBBMCharacterDefinition* InDef);
-
-	/* 캐릭터 정적 정의 기반 초기화 가상 함수 (팀 설정, 스탯 초기화 등, 자식 클래스에서 확장 가능) */
-	UFUNCTION(Category = "Combat|Character", BlueprintCallable)
-	virtual void InitializeFromDefinition();
+	void SetCombatantDefinition(const UBBMCombatantDefinition* InDef);
 
 	/* 비트 행동 시퀀스 관리 */
 public:
@@ -96,11 +102,11 @@ public:
 
 	/* GAS 스탯 초기화 */
 public:
-	/* CharacterDefinition의 고정 TableKeyName과 현재 CharacterLevel을 사용하여 스탯 초기화 */
+	/* CombatantDefinition의 고정 TableKeyName과 현재 CharacterLevel을 사용하여 스탯 초기화 */
 	UFUNCTION(Category = "Combat|Stats", BlueprintCallable)
 	void InitializeStats();
 
-	/* 지정된 레벨로 갱신하여 CharacterDefinition의 고정 TableKeyName 기반 스탯 초기화 */
+	/* 지정된 레벨로 갱신하여 CombatantDefinition의 고정 TableKeyName 기반 스탯 초기화 */
 	UFUNCTION(Category = "Combat|Stats", BlueprintCallable)
 	void InitializeStatsForLevel(int32 InLevel);
 
@@ -135,16 +141,6 @@ public:
 	/* 대상 액터와의 적대(Hostile) 여부 확인 */
 	UFUNCTION(Category = "Combat|Team", BlueprintCallable, BlueprintPure)
 	bool IsHostileTowards(const AActor* Other) const;
-
-	/* 1D 레인 진형 위치 조회 및 설정 */
-public:
-	/* 1D 라인 진형 인덱스 반환 */
-	UFUNCTION(Category = "Combat|Formation", BlueprintCallable, BlueprintPure)
-	int32 GetLaneIndex() const;
-
-	/* 1D 라인 진형 인덱스 설정 */
-	UFUNCTION(Category = "Combat|Formation", BlueprintCallable)
-	void SetLaneIndex(int32 InLaneIndex);
 
 	/* 기본 캐릭터 컴포넌트 접근자 (ACharacter 규격) */
 public:
@@ -191,10 +187,6 @@ public:
 	UFUNCTION(Category = "Combat|Animation", BlueprintCallable)
 	void ClearAnimationTags();
 
-	/* 사망 시 디졸브(Dissolve) 연출 시작 가상 함수 (껍데기 함수) */
-	UFUNCTION(Category = "Combat|Visual", BlueprintCallable)
-	virtual void StartDissolve();
-
 #if WITH_EDITORONLY_DATA
 	/* 에디터 전용 방향 표시 화살표 컴포넌트 반환 */
 	UArrowComponent* GetArrowComponent() const;
@@ -228,9 +220,9 @@ protected:
 
 	/* 정적 정의 에셋 */
 protected:
-	/* 캐릭터 정적 정의 에셋 (표시명, 스탯 테이블 키, 기본 팀) */
+	/* 전투원 정적 정의 에셋 (표시명, 스탯 테이블 키, 기본 팀) */
 	UPROPERTY(Category = "Combat|Character", EditAnywhere, BlueprintReadWrite, meta = (ExposeOnSpawn = "true", AssetBundles = "Data"))
-	TObjectPtr<const UBBMCharacterDefinition> CharacterDefinition;
+	TObjectPtr<const UBBMCombatantDefinition> CombatantDefinition;
 
 	/* 런타임 상태 프로퍼티 */
 protected:

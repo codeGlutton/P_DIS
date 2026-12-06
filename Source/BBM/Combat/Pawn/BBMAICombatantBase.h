@@ -31,8 +31,8 @@ public:
 
 	/* ABBMCombatantBase 가상 함수 오버라이드 */
 public:
-	/* 캐릭터 정적 정의 주입 시 스탯 초기화 및 초기 1턴 AI 패턴 무작위 선정 */
-	virtual void InitializeFromDefinition() override;
+	/* 전투원 정적 정의 주입 시 스탯 초기화 및 초기 1턴 AI 패턴 무작위 선정 */
+	virtual void InitializeFromDefinition_Implementation() override;
 
 	/* 이번 턴에 실행할 8비트 행동 시퀀스 갱신 (새 패턴 선정 및 캐시 업데이트) */
 	virtual void UpdateBeatSequence() override;

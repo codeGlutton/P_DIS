@@ -27,6 +27,19 @@ void UBBMAbilitySystemGlobals::AddAttributeDefaultTableInstance(UCurveTable* InC
 	ReloadAttributeDefaults();
 }
 
+void UBBMAbilitySystemGlobals::RemoveAttributeDefaultTableInstance(UCurveTable* InCurveTable)
+{
+	if (InCurveTable == nullptr)
+	{
+		return;
+	}
+
+	if (GlobalAttributeDefaultsTables.Remove(InCurveTable) > 0 && GlobalAttributeDefaultsTables.IsEmpty() == false)
+	{
+		ReloadAttributeDefaults();
+	}
+}
+
 bool UBBMAbilitySystemGlobals::HasAttributeSetInitter() const
 {
 	return GlobalAttributeSetInitter.IsValid();

@@ -15,9 +15,9 @@ ABBMAICombatantBase::ABBMAICombatantBase() :
 	SetGenericTeamId(FGenericTeamId(static_cast<uint8>(EBBMTeamType::Monster)));
 }
 
-void ABBMAICombatantBase::InitializeFromDefinition()
+void ABBMAICombatantBase::InitializeFromDefinition_Implementation()
 {
-	Super::InitializeFromDefinition();
+	Super::InitializeFromDefinition_Implementation();
 }
 
 void ABBMAICombatantBase::UpdateBeatSequence()
@@ -32,10 +32,10 @@ const FBBMBeatSequence& ABBMAICombatantBase::GetCurrentBeatSequence() const
 
 const FBBMAIBeatSequence* ABBMAICombatantBase::SelectNewPattern(FRandomStream& InRandomStream)
 {
-	const UBBMAICombatantDefinition* AIDef = Cast<UBBMAICombatantDefinition>(GetCharacterDefinition());
+	const UBBMAICombatantDefinition* AIDef = Cast<UBBMAICombatantDefinition>(GetCombatantDefinition());
 	if (AIDef == nullptr)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[ABBMAICombatantBase::SelectNewPattern] CharacterDefinition is not UBBMAICombatantDefinition."));
+		UE_LOG(LogTemp, Warning, TEXT("[ABBMAICombatantBase::SelectNewPattern] CombatantDefinition is not UBBMAICombatantDefinition."));
 		SelectedPattern = nullptr;
 		CachedBeatSequence = FBBMBeatSequence();
 		return nullptr;
